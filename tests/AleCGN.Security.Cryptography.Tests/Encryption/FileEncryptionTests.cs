@@ -1,12 +1,15 @@
 using AleCGN.Security.Cryptography.Encoders;
 using AleCGN.Security.Cryptography.Encryption.Algorithms.Aes;
+using AleCGN.Security.Cryptography.Encryption.Algorithms.ChaCha20;
 using AleCGN.Security.Cryptography.Encryption.Files;
 using System;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
+using ChaCha20Poly1305 = AleCGN.Security.Cryptography.Encryption.Algorithms.ChaCha20.ChaCha20Poly1305;
 using static AleCGN.Security.Cryptography.Tests.TestUtils;
 
 namespace AleCGN.Security.Cryptography.Tests.Encryption
@@ -216,8 +219,142 @@ namespace AleCGN.Security.Cryptography.Tests.Encryption
         [Fact]
         public void Constructor_InvalidArguments_Throw()
         {
-            Assert.Throws<ArgumentNullException>(() => new FileEncryption(null));
+            Assert.Throws<ArgumentNullException>(() => new FileEncryption((IAesGcmBase)null));
+            Assert.Throws<ArgumentNullException>(() => new FileEncryption((IChaCha20Poly1305)null));
+            Assert.Throws<ArgumentNullException>(() => new FileEncryption((IAesCbcBase)null));
+            Assert.Throws<ArgumentNullException>(() => new FileEncryption((IXChaCha20Poly1305)null));
             Assert.Throws<ArgumentException>(() => new FileEncryption(_aes, chunkSizeInKB: 0));
+        }
+
+        // Full chunks have the largest overhead in AES-CBC: a whole block of padding and the longest tag
+        [Theory]
+        [InlineData(1)]
+        [InlineData(4096)]
+        [InlineData(4097)]
+        [InlineData(10_000)]
+        public async Task AesCbc_Roundtrip_AndTamperingFails(int size)
+        {
+            var content = RandomContent(size);
+            var plainPath = CreateTempFile(content);
+            var encryptedPath = TempFilePath();
+            var decryptedPath = TempFilePath();
+
+            try
+            {
+                using (var aesCbc = new AesCbc256(_encoder, new SymmetricKeyHelper(_encoder).GenerateSecureRandom256BitKey()))
+                {
+                    var files = new FileEncryption(aesCbc, chunkSizeInKB: 4);
+
+                    files.EncryptFile(plainPath, encryptedPath);
+                    files.DecryptFile(encryptedPath, decryptedPath);
+                    Assert.Equal(content, File.ReadAllBytes(decryptedPath));
+
+                    await files.EncryptFileAsync(plainPath, encryptedPath);
+                    await files.DecryptFileAsync(encryptedPath, decryptedPath);
+                    Assert.Equal(content, File.ReadAllBytes(decryptedPath));
+
+                    var encryptedBytes = File.ReadAllBytes(encryptedPath);
+
+                    encryptedBytes[encryptedBytes.Length - 1] ^= 0x01;
+                    File.WriteAllBytes(encryptedPath, encryptedBytes);
+
+                    Assert.Throws<CryptographicException>(() => files.DecryptFile(encryptedPath, decryptedPath));
+                }
+            }
+            finally
+            {
+                DeleteFiles(plainPath, encryptedPath, decryptedPath);
+            }
+        }
+
+        [Fact]
+        public void XChaCha20Poly1305_Roundtrip()
+        {
+            var content = RandomContent(10_000);
+            var plainPath = CreateTempFile(content);
+            var encryptedPath = TempFilePath();
+            var decryptedPath = TempFilePath();
+
+            try
+            {
+                using (var cipher = new XChaCha20Poly1305(_encoder, new SymmetricKeyHelper(_encoder).GenerateSecureRandom256BitKey()))
+                {
+                    var files = new FileEncryption(cipher, chunkSizeInKB: 4);
+
+                    files.EncryptFile(plainPath, encryptedPath);
+                    files.DecryptFile(encryptedPath, decryptedPath);
+                }
+
+                Assert.Equal(content, File.ReadAllBytes(decryptedPath));
+            }
+            finally
+            {
+                DeleteFiles(plainPath, encryptedPath, decryptedPath);
+            }
+        }
+
+        // Same key for both ciphers, so only the algorithm differs
+        [Fact]
+        public async Task ChaCha20Poly1305_Roundtrip_AndRejectsOtherAlgorithm()
+        {
+            var key = new SymmetricKeyHelper(_encoder).GenerateSecureRandom256BitKey();
+            var content = RandomContent(10_000);
+            var plainPath = CreateTempFile(content);
+            var encryptedPath = TempFilePath();
+            var decryptedPath = TempFilePath();
+
+            try
+            {
+                using (var chaCha20 = new ChaCha20Poly1305(_encoder, key))
+                using (var aes = new AesGcm256(_encoder, key))
+                {
+                    var chaCha20Files = new FileEncryption(chaCha20, chunkSizeInKB: 4);
+
+                    chaCha20Files.EncryptFile(plainPath, encryptedPath);
+                    chaCha20Files.DecryptFile(encryptedPath, decryptedPath);
+                    Assert.Equal(content, File.ReadAllBytes(decryptedPath));
+
+                    await chaCha20Files.EncryptFileAsync(plainPath, encryptedPath);
+                    await chaCha20Files.DecryptFileAsync(encryptedPath, decryptedPath);
+                    Assert.Equal(content, File.ReadAllBytes(decryptedPath));
+
+                    Assert.Throws<ArgumentException>(() => new FileEncryption(aes).DecryptFile(encryptedPath, decryptedPath));
+
+                    var encryptedBytes = File.ReadAllBytes(encryptedPath);
+
+                    encryptedBytes[encryptedBytes.Length - 1] ^= 0x01;
+                    File.WriteAllBytes(encryptedPath, encryptedBytes);
+
+                    Assert.ThrowsAny<Exception>(() => chaCha20Files.DecryptFile(encryptedPath, decryptedPath));
+                }
+            }
+            finally
+            {
+                DeleteFiles(plainPath, encryptedPath, decryptedPath);
+            }
+        }
+
+        [Fact]
+        public void Decrypt_FileEncryptedByVersion_2_0_1()
+        {
+            const string encryptedFile =
+                "QUNGRQJGX/wp6V8EKAAEAABJAAAAQUNHTgEDAwwAAAAlmYwGoaSls9yPS/IQAAAAOUin2P9Dk60UbjGTRKPp1hoAAAAaYYfUhqjm1WPeYeo3Lm5IwRnekHFm06gOlA==";
+            var encryptedPath = CreateTempFile(Convert.FromBase64String(encryptedFile));
+            var decryptedPath = TempFilePath();
+
+            try
+            {
+                using (var aes = new AesGcm256(_encoder, Enumerable.Range(0, 32).Select(value => (byte)value).ToArray()))
+                {
+                    new FileEncryption(aes).DecryptFile(encryptedPath, decryptedPath);
+                }
+
+                Assert.Equal("encrypted by version 2.0.1", File.ReadAllText(decryptedPath));
+            }
+            finally
+            {
+                DeleteFiles(encryptedPath, decryptedPath);
+            }
         }
     }
 }

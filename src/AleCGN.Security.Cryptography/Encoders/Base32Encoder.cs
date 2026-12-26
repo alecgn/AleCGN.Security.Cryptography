@@ -9,7 +9,7 @@ namespace AleCGN.Security.Cryptography.Encoders
     /// Base32 (RFC 4648): commonly used for TOTP/2FA secrets and case-insensitive identifiers.
     /// Encoding emits uppercase padded output; decoding accepts lowercase and missing padding.
     /// </summary>
-    public class Base32Encoder : IEncoder
+    public class Base32Encoder : EncoderBase
     {
         private const string _base32Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
         private const int _bitsPerChar = 5;
@@ -17,7 +17,9 @@ namespace AleCGN.Security.Cryptography.Encoders
         private const int _paddedGroupSize = 8;
         private const char _paddingChar = '=';
 
-        public string Encode(byte[] data)
+        internal override string InvalidStringMessage => LibraryResources.Validation_InvalidBase32String;
+
+        public override string Encode(byte[] data)
         {
             if (data == null || data.Length == 0)
             {
@@ -54,7 +56,7 @@ namespace AleCGN.Security.Cryptography.Encoders
             return stringBuilder.ToString();
         }
 
-        public string Encode(string text)
+        public override string Encode(string text)
         {
             if (string.IsNullOrWhiteSpace(text))
             {
@@ -64,7 +66,7 @@ namespace AleCGN.Security.Cryptography.Encoders
             return Encode(text.ToUTF8Bytes());
         }
 
-        public byte[] Decode(string base32String)
+        public override byte[] Decode(string base32String)
         {
             if (string.IsNullOrWhiteSpace(base32String))
             {
@@ -73,7 +75,13 @@ namespace AleCGN.Security.Cryptography.Encoders
 
             var trimmedString = base32String.TrimEnd(_paddingChar);
 
-            if (trimmedString.Length == 0)
+            // Groups of 1, 3 or 6 characters cannot be produced by any content.
+            var lastGroupLength = trimmedString.Length % _paddedGroupSize;
+            var paddingLength = base32String.Length - trimmedString.Length;
+
+            if (trimmedString.Length == 0 ||
+                lastGroupLength == 1 || lastGroupLength == 3 || lastGroupLength == 6 ||
+                (paddingLength > 0 && (base32String.Length % _paddedGroupSize != 0 || paddingLength >= _paddedGroupSize)))
             {
                 ThrowFormattedArgumentException(LibraryResources.Validation_InvalidBase32String, nameof(base32String));
             }

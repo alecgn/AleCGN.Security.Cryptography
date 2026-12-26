@@ -45,6 +45,8 @@ namespace AleCGN.Security.Cryptography.Tests.Encoders
         [Theory]
         [InlineData("a")]      // impossible length (padding == 3)
         [InlineData("!@#$")]
+        [InlineData("++++")]   // standard Base64 alphabet
+        [InlineData("////")]
         public void Decode_InvalidString_Throws(string invalid)
             => Assert.Throws<ArgumentException>(() => _encoder.Decode(invalid));
     }

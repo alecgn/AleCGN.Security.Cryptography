@@ -293,7 +293,7 @@ namespace AleCGN.Security.Cryptography.Hmac
             }
         }
 
-        private HMAC CreateHmacAlgorithm()
+        private HashAlgorithm CreateHmacAlgorithm()
         {
             switch (_hashAlgorithmKind)
             {
@@ -308,7 +308,7 @@ namespace AleCGN.Security.Cryptography.Hmac
                 case HashAlgorithmKind.SHA512:
                     return new System.Security.Cryptography.HMACSHA512(_key);
                 default:
-                    throw new CryptographicException($"Unsupported hash algorithm: {_hashAlgorithmKind}.");
+                    return new BouncyCastleHashAlgorithm(DigestHelper.CreateInnerDigest(_hashAlgorithmKind), _key);
             }
         }
     }

@@ -1,7 +1,6 @@
 using AleCGN.Security.Cryptography.Helpers;
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Generators;
-using Org.BouncyCastle.Security;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -13,7 +12,7 @@ namespace AleCGN.Security.Cryptography
         {
             var generator = new RsaKeyPairGenerator();
 
-            generator.Init(new KeyGenerationParameters(new SecureRandom(), (int)keySize));
+            generator.Init(new KeyGenerationParameters(SystemSecureRandom.Instance, (int)keySize));
 
             var keyPair = generator.GenerateKeyPair();
 

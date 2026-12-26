@@ -3,14 +3,13 @@ using AleCGN.Security.Cryptography.Encoders.Extensions;
 using AleCGN.Security.Cryptography.Hash;
 using AleCGN.Security.Cryptography.Helpers;
 using AleCGN.Security.Cryptography.Resources;
+using Org.BouncyCastle.Crypto.Generators;
+using Org.BouncyCastle.Crypto.Parameters;
 using System.Threading;
 using System.Threading.Tasks;
 using static AleCGN.Security.Cryptography.Helpers.ExceptionHelper;
 #if NET8_0_OR_GREATER
 using System.Security.Cryptography;
-#else
-using Org.BouncyCastle.Crypto.Generators;
-using Org.BouncyCastle.Crypto.Parameters;
 #endif
 
 namespace AleCGN.Security.Cryptography.KeyDerivation
@@ -45,15 +44,20 @@ namespace AleCGN.Security.Cryptography.KeyDerivation
             }
 
 #if NET8_0_OR_GREATER
-            return HKDF.DeriveKey(
-                DigestHelper.GetHashAlgorithmName(_hashAlgorithmKind),
-                inputKeyMaterial,
-                derivedKeySize,
-                salt,
-                info
-            );
-#else
-            var generator = new HkdfBytesGenerator(DigestHelper.CreateDigest(_hashAlgorithmKind));
+            // The native SHA-3 depends on the operating system.
+            if (_hashAlgorithmKind <= HashAlgorithmKind.SHA512)
+            {
+                return HKDF.DeriveKey(
+                    DigestHelper.GetHashAlgorithmName(_hashAlgorithmKind),
+                    inputKeyMaterial,
+                    derivedKeySize,
+                    salt,
+                    info
+                );
+            }
+#endif
+
+            var generator = new HkdfBytesGenerator(DigestHelper.CreateInnerDigest(_hashAlgorithmKind));
 
             generator.Init(new HkdfParameters(inputKeyMaterial, salt, info));
 
@@ -62,7 +66,6 @@ namespace AleCGN.Security.Cryptography.KeyDerivation
             generator.GenerateBytes(derivedKey, 0, derivedKeySize);
 
             return derivedKey;
-#endif
         }
 
         public string DeriveTextKey(string inputKeyMaterial, int derivedKeySize, string salt = null, string info = null)

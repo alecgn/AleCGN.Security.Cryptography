@@ -7,6 +7,24 @@ dotnet add package AleCGN.Security.Cryptography
 dotnet add package AleCGN.Security.Cryptography.DependencyInjection   # optional DI integration
 ```
 
+## Algorithms at a glance
+
+| Category | Algorithms |
+|---|---|
+| Hash | SHA-256, SHA-384, SHA-512, SHA3-256, SHA3-384, SHA3-512, BLAKE2b, BLAKE3 (MD5 and SHA-1 for interop) |
+| Message authentication | HMAC with SHA-2 and SHA-3 (MD5 and SHA-1 for interop) |
+| Key derivation | HKDF, Argon2id, scrypt, PBKDF2 |
+| Password storage | Argon2id, scrypt, bcrypt, PBKDF2 |
+| Symmetric encryption | AES-GCM, AES-CBC + HMAC, ChaCha20-Poly1305, XChaCha20-Poly1305 (128/192/256-bit AES keys) |
+| Public-key encryption | RSA-OAEP, **ML-KEM**, **X-Wing** |
+| Digital signatures | Ed25519, ECDSA, RSA-PSS, RSA PKCS#1 v1.5, **ML-DSA**, **SLH-DSA** |
+| Key agreement and encapsulation | X25519, ECDH, **ML-KEM**, **X-Wing** |
+| Encoding | Base64, Base64Url, Base32, hexadecimal |
+
+In **bold**: resistant to quantum computers (see [Post-quantum cryptography](#post-quantum-cryptography)). Everything is also available in the [command-line interface](#command-line-interface-crypto).
+
+**Verified conformance:** the implementations follow the official NIST (FIPS) and IETF (RFC) specifications and are tested on every framework against 5,826 vectors of [Project Wycheproof](https://github.com/C2SP/wycheproof) and of the NIST ACVP program, including malformed inputs that must be rejected. See [Standards and conformance](#standards-and-conformance), which also explains what this means for FIPS 140-3.
+
 ## Contents
 
 - [Supported frameworks and backends](#supported-frameworks-and-backends)
@@ -18,23 +36,32 @@ dotnet add package AleCGN.Security.Cryptography.DependencyInjection   # optional
 - [Key derivation](#key-derivation)
   - [PBKDF2](#pbkdf2)
   - [Argon2id](#argon2id)
+  - [scrypt](#scrypt)
   - [HKDF](#hkdf)
 - [Password hashing (PasswordHasher)](#password-hashing-passwordhasher)
 - [Authenticated encryption (AEAD)](#authenticated-encryption-aead)
   - [AES-GCM](#aes-gcm)
+  - [AES-CBC + HMAC](#aes-cbc--hmac)
   - [ChaCha20-Poly1305](#chacha20-poly1305)
+  - [XChaCha20-Poly1305](#xchacha20-poly1305)
 - [Password-based encryption](#password-based-encryption)
 - [File encryption](#file-encryption)
 - [Windows DPAPI (DataProtection)](#windows-dpapi-dataprotection)
 - [Asymmetric cryptography](#asymmetric-cryptography)
   - [Key pair generation (PEM)](#key-pair-generation-pem)
   - [RSA-OAEP encryption](#rsa-oaep-encryption)
-  - [Digital signatures (RSA-PSS and ECDSA)](#digital-signatures-rsa-pss-and-ecdsa)
+  - [Digital signatures](#digital-signatures)
+  - [Key agreement (X25519 and ECDH)](#key-agreement-x25519-and-ecdh)
+- [Post-quantum cryptography](#post-quantum-cryptography)
+  - [ML-KEM and X-Wing (encryption and key encapsulation)](#ml-kem-and-x-wing-encryption-and-key-encapsulation)
+  - [ML-DSA and SLH-DSA (signatures)](#ml-dsa-and-slh-dsa-signatures)
 - [Helpers](#helpers)
 - [Dependency injection](#dependency-injection)
+- [Command-line interface (crypto)](#command-line-interface-crypto)
 - [Payload format reference](#payload-format-reference)
 - [Thread safety](#thread-safety)
 - [Error handling](#error-handling)
+- [Standards and conformance](#standards-and-conformance)
 - [Security notes](#security-notes)
 
 ---
@@ -46,12 +73,18 @@ The library multi-targets `netstandard2.0`, `netstandard2.1`, `net8.0` and `net1
 | Feature            | netstandard2.0 (.NET Framework 4.6.1+, .NET Core 2.x) | netstandard2.1 (.NET Core 3.x, Mono, Xamarin)                    | net8.0 / net10.0                             |
 | ------------------ | ----------------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------- |
 | AES-GCM            | BouncyCastle`GcmBlockCipher`                        | Native`System.Security.Cryptography.AesGcm` (spans, zero-copy) | Native`AesGcm` (hardware intrinsics)       |
+| AES-CBC + HMAC     | Native                                                | Native                                                           | Native                                       |
 | ChaCha20-Poly1305  | BouncyCastle                                          | BouncyCastle                                                     | BouncyCastle                                 |
+| XChaCha20-Poly1305 | BouncyCastle + HChaCha20                              | BouncyCastle + HChaCha20                                         | BouncyCastle + HChaCha20                     |
 | PBKDF2             | BouncyCastle`Pkcs5S2ParametersGenerator`            | `Rfc2898DeriveBytes`                                           | Static one-shot`Rfc2898DeriveBytes.Pbkdf2` |
 | Argon2id           | BouncyCastle                                          | BouncyCastle                                                     | BouncyCastle                                 |
 | HKDF               | BouncyCastle`HkdfBytesGenerator`                    | BouncyCastle                                                     | Native`System.Security.Cryptography.HKDF`  |
+| SHA-3, BLAKE2b, BLAKE3 | BouncyCastle                                       | BouncyCastle                                                     | BouncyCastle                                 |
+| scrypt, bcrypt     | BouncyCastle                                          | BouncyCastle                                                     | BouncyCastle                                 |
 | Hash / HMAC        | Native                                                | Native                                                           | Native                                       |
 | RSA / ECDSA / PEM  | BouncyCastle                                          | BouncyCastle                                                     | BouncyCastle                                 |
+| Ed25519, X25519, ML-KEM, ML-DSA, SLH-DSA | BouncyCastle                    | BouncyCastle                                                     | BouncyCastle                                 |
+| X-Wing             | Composition of BouncyCastle primitives                | Composition of BouncyCastle primitives                           | Composition of BouncyCastle primitives       |
 | Random             | Shared`RandomNumberGenerator` instance              | `RandomNumberGenerator.Fill`                                   | `RandomNumberGenerator.Fill`               |
 | Fixed-time compare | Constant-time loop                                    | `CryptographicOperations.FixedTimeEquals`                      | `CryptographicOperations.FixedTimeEquals`  |
 
@@ -73,12 +106,12 @@ Dependencies: [BouncyCastle.Cryptography](https://www.nuget.org/packages/BouncyC
 
 Every hash, HMAC, KDF, password-hashing, encryption, signing and key-generation operation is available in both forms. The async variants follow a consistent pattern:
 
-- **I/O-bound operations** (file hashing/HMAC, file encryption) are *truly asynchronous*: files are opened with `FileOptions.Asynchronous` and read/written with `ReadAsync`/`WriteAsync`. The `CancellationToken` is observed between buffer reads/chunks, so cancellation is responsive even on multi-gigabyte files. `IProgress<int>` reports percentage progress.
+- **I/O-bound operations** (file hashing/HMAC, file encryption, file signing, file encoding) are *truly asynchronous*: files are opened with `FileOptions.Asynchronous` and read/written with `ReadAsync`/`WriteAsync`. The `CancellationToken` is observed between buffer reads/chunks, so cancellation is responsive even on multi-gigabyte files. `IProgress<int>` reports percentage progress.
 - **CPU-bound operations** (KDF derivation, AEAD encryption, RSA/ECDSA operations, key pair generation) are *offloaded to the thread pool* (`Task.Run`), keeping UI threads and ASP.NET request threads free during expensive work — an Argon2id derivation or a 4096-bit RSA key generation can take from hundreds of milliseconds to seconds. The `CancellationToken` cancels the work if it has not started yet; once the underlying primitive is running it completes (crypto primitives are not interruptible mid-computation).
-- **Methods with `out` parameters** get dedicated async result types instead: `HashResult`/`FileHashResult` (`EncodedHash` + `HashBytes`), `KeyDerivationResult` (`Key` + `Salt`) and `EncodedKeyDerivationResult` (`EncodedKey` + `EncodedSalt`).
+- **Methods with `out` parameters** get dedicated async result types instead: `HashResult`/`FileHashResult` (`EncodedHash` + `HashBytes`), `KeyDerivationResult` (`Key` + `Salt`), `EncodedKeyDerivationResult` (`EncodedKey` + `EncodedSalt`), `KeyEncapsulationResult` and `EncodedKeyEncapsulationResult`.
 - Exceptions from async methods (including validation errors) are delivered through the returned `Task`; cancellation surfaces as `OperationCanceledException`.
 
-Deliberately sync-only: encoders, `SymmetricKeyHelper`, `CryptographyHelper` and `SetOrUpdateKey` — constant-time, allocation-only operations where an async wrapper would add overhead without ever unblocking anything.
+Deliberately sync-only: in-memory encoding (`IEncoder`), `SymmetricKeyHelper`, `CryptographyHelper` and `SetOrUpdateKey` — constant-time, allocation-only operations where an async wrapper would add overhead without ever unblocking anything.
 
 ```csharp
 // Examples
@@ -105,6 +138,22 @@ public interface IEncoder
     byte[] Decode(string encodedData);
 }
 ```
+
+They also implement `IFileEncoder`, which converts files of any size in blocks (constant memory), with the same result of encoding the whole content at once:
+
+```csharp
+public interface IFileEncoder
+{
+    void EncodeFile(string inputFilePath, string outputFilePath, int bufferSizeInKB = 64, IProgress<int> progress = null);
+    void DecodeFile(string inputFilePath, string outputFilePath, int bufferSizeInKB = 64, IProgress<int> progress = null);
+    Task EncodeFileAsync(string inputFilePath, string outputFilePath, int bufferSizeInKB = 64,
+        IProgress<int> progress = null, CancellationToken cancellationToken = default);
+    Task DecodeFileAsync(string inputFilePath, string outputFilePath, int bufferSizeInKB = 64,
+        IProgress<int> progress = null, CancellationToken cancellationToken = default);
+}
+```
+
+`DecodeFile` ignores line breaks, spaces and tabs, so files with wrapped lines (MIME, `base64` command) are accepted.
 
 | Class                  | Format                                                                                         | Typical use                                             |
 | ---------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
@@ -134,7 +183,7 @@ Implementation notes: the hexadecimal encoder uses a lookup table and single-buf
 
 Namespace: `AleCGN.Security.Cryptography.Hash`
 
-Classes: `MD5`, `SHA1`, `SHA256`, `SHA384`, `SHA512` — all inherit `HashBase` and implement `IHash` (plus a marker interface each: `IMD5`, `ISHA256`, ...). All five are available on **every** target framework.
+Classes: `MD5`, `SHA1`, `SHA256`, `SHA384`, `SHA512`, `SHA3_256`, `SHA3_384`, `SHA3_512` (FIPS 202), `BLAKE2b` (RFC 7693, 512 bits) and `BLAKE3` (256 bits) — all inherit `HashBase` and implement `IHash` (plus a marker interface each: `IMD5`, `ISHA256`, `IBLAKE3`, ...). All of them are available on **every** target framework and operating system.
 
 ```csharp
 public interface IHash : IDisposable
@@ -193,6 +242,10 @@ bool intact = sha256.VerifyFileHash(@"C:\downloads\tool.zip", publishedSha256Hex
 
 **Use cases:** file integrity/checksum verification, content-addressed storage keys, deduplication, ETag generation, non-security fingerprinting (MD5/SHA1).
 
+**Which one?** SHA-256 is the default choice. SHA-3 has a completely different design, useful as an alternative to SHA-2 or when a standard requires it. BLAKE2b and BLAKE3 are popular in checksums and deduplication; they are not accepted inside other algorithms (HMAC, HKDF, RSA, ECDSA), which have no standards for them.
+
+> The names `SHA3_256`, `SHA256`, `HMACSHA3_256` etc. also exist in `System.Security.Cryptography`: import only one of the namespaces, or use an alias.
+
 > ⚠️ MD5 and SHA-1 are broken for collision resistance. They are provided for interop and checksums only — never use them for signatures, certificates or password hashing.
 
 ---
@@ -201,7 +254,7 @@ bool intact = sha256.VerifyFileHash(@"C:\downloads\tool.zip", publishedSha256Hex
 
 Namespace: `AleCGN.Security.Cryptography.Hmac`
 
-Classes: `HMACMD5`, `HMACSHA1`, `HMACSHA256`, `HMACSHA384`, `HMACSHA512` — all inherit `HmacBase` and implement `IHmac`. The API mirrors the hash module (data/text/file, sync/async, fixed-time `Verify*`), plus key management:
+Classes: `HMACMD5`, `HMACSHA1`, `HMACSHA256`, `HMACSHA384`, `HMACSHA512`, `HMACSHA3_256`, `HMACSHA3_384`, `HMACSHA3_512` — all inherit `HmacBase` and implement `IHmac`. The API mirrors the hash module (data/text/file, sync/async, fixed-time `Verify*`), plus key management:
 
 ```csharp
 public interface IHmac : IDisposable
@@ -248,12 +301,13 @@ string fileMac = hmac.ComputeFileHmac(@"C:\exports\report.csv", out _);
 
 Namespace: `AleCGN.Security.Cryptography.KeyDerivation`
 
-Three KDFs, three jobs:
+Four KDFs, two jobs:
 
 | Class        | Algorithm           | Input                                 | Use when                                                |
 | ------------ | ------------------- | ------------------------------------- | ------------------------------------------------------- |
 | `Pbkdf2`   | PBKDF2 (RFC 8018)   | Low-entropy password                  | FIPS-constrained environments, interop                  |
 | `Argon2id` | Argon2id (RFC 9106) | Low-entropy password                  | Best-practice password hashing/derivation (memory-hard) |
+| `Scrypt`   | scrypt (RFC 7914)   | Low-entropy password                  | Memory-hard, when Argon2id is not an option or for interop |
 | `Hkdf`     | HKDF (RFC 5869)     | **Already-strong** key material | Expanding a master key into sub-keys                    |
 
 ### PBKDF2
@@ -303,13 +357,28 @@ bool ok = argon2.VerifyKey(passwordBytes, salt, key);           // fixed-time
 
 API shape is identical to `Pbkdf2` (`DeriveKey`/`DeriveTextKey`/`VerifyKey`/`VerifyTextKey` plus the `*Async` counterparts with `CancellationToken`). Tune memory/iterations to your hardware budget; OWASP's minimum baseline is 19 MiB / t=2 / p=1. Argon2id is deliberately expensive — prefer `DeriveKeyAsync` on UI/server threads.
 
+### scrypt
+
+Memory-hard KDF, with the same API shape of `Pbkdf2` and `Argon2id`.
+
+```csharp
+// costFactor (N, power of 2), blockSize (r), parallelism (p), saltSize, derivedKeySize
+var config = new ScryptConfiguration(131_072, 8, 1, 16, 32);    // = ScryptConfiguration.Default (OWASP)
+IScrypt scrypt = new Scrypt(new Base64Encoder());               // default config
+
+byte[] key = scrypt.DeriveKey(passwordBytes, out byte[] salt);
+bool ok = scrypt.VerifyKey(passwordBytes, salt, key);           // fixed-time
+```
+
+The memory in use is `128 * N * r` bytes: 128 MiB with the default configuration.
+
 ### HKDF
 
 Expands strong input key material (a master key, an ECDH shared secret, ...) into any number of purpose-bound sub-keys. **Not for passwords** — it is not designed to be slow.
 
 ```csharp
 IHkdf hkdf = new Hkdf(new Base64Encoder());                          // HMAC-SHA256
-IHkdf sha512 = new Hkdf(new Base64Encoder(), HashAlgorithmKind.SHA512);
+IHkdf sha512 = new Hkdf(new Base64Encoder(), HashAlgorithmKind.SHA512);   // SHA-2 or SHA-3
 
 byte[] encryptionKey = hkdf.DeriveKey(masterKey, derivedKeySize: 32,
     salt: appSalt,                                   // optional, recommended
@@ -333,6 +402,8 @@ The recommended way to **store and verify user passwords**. Produces a single se
 
 ```
 $argon2id$v=19$m=19456,t=2,p=1$<salt-b64>$<hash-b64>
+$scrypt$ln=17,r=8,p=1$<salt-b64>$<hash-b64>
+$2b$12$<salt and hash>                                (bcrypt, in its own standard format)
 $pbkdf2-sha256$i=600000$<salt-b64>$<hash-b64>
 ```
 
@@ -353,6 +424,8 @@ public interface IPasswordHasher
 IPasswordHasher hasher = new PasswordHasher();                     // Argon2id, OWASP defaults
 // or: new PasswordHasher(new Argon2idConfiguration(...));
 // or: new PasswordHasher(new Pbkdf2Configuration(...));           // PBKDF2 mode (e.g. FIPS)
+// or: new PasswordHasher(new ScryptConfiguration(...));
+// or: new PasswordHasher(new BcryptConfiguration(cost: 12));      // compatibility with other systems
 
 // Registration
 string stored = hasher.HashPassword(newUserPassword);              // store this single string
@@ -371,17 +444,18 @@ if (hasher.VerifyPassword(typedPassword, stored))
 Key properties:
 
 - `VerifyPassword` parses the stored string and derives with the **stored** parameters — verification keeps working forever, even after you change the configured algorithm or costs.
-- `NeedsRehash` returns `true` when the stored hash was produced with anything different from the current configuration (different algorithm, iterations, memory, salt/hash sizes) — the hook for gradual migration, including PBKDF2 → Argon2id.
+- `NeedsRehash` returns `true` when the stored hash was produced with anything different from the current configuration (different algorithm, iterations, memory, salt/hash sizes) — the hook for gradual migration, including PBKDF2 or bcrypt → Argon2id.
+- **bcrypt** only processes 72 bytes of the password. Instead of silently ignoring the rest, `HashPassword` rejects longer passwords and `VerifyPassword` returns `false` for them. Hashes of other systems with the `$2a$`, `$2b$` and `$2y$` prefixes are accepted.
 - Malformed strings throw a descriptive `ArgumentException`; salts/hashes are unpadded Base64 per the PHC convention (interoperable with passlib and friends).
 
 ---
 
 ## Authenticated encryption (AEAD)
 
-Both AEAD ciphers share the same conventions:
+All AEAD ciphers share the same conventions:
 
 - **Self-describing output:** text APIs return `$<algorithm>$v=1$<nonce>$<tag>$<ciphertext>` (unpadded Base64 fields); binary APIs return the equivalent tagged binary envelope. Algorithm, version and every field are explicit — a payload produced by `AesGcm128` is rejected by `AesGcm256` with a clear format error instead of a confusing authentication failure.
-- A **fresh random nonce** is generated per encryption (CSPRNG). You never manage nonces manually, which removes the classic catastrophic GCM misuse (nonce reuse).
+- A **fresh random nonce** (IV in AES-CBC) is generated per encryption (CSPRNG). You never manage nonces manually, which removes the classic catastrophic GCM misuse (nonce reuse).
 - Optional **associated data (AAD)**: authenticated but not encrypted. Decryption fails if the AAD differs.
 - `SetOrUpdateKey(byte[] | string)` swaps the key; old key material is zeroed. `Dispose()` zeroes the key.
 - Tampering (any bit of ciphertext, tag, nonce or AAD) ⇒ authentication exception, never corrupted plaintext.
@@ -439,6 +513,31 @@ string textAsync = await aes.DecryptTextAsync(encrypted, ct);
 
 **Use cases:** encrypting database columns, secrets at rest, tokens, cache entries, message payloads. AAD is the right tool to bind a ciphertext to its owner/purpose (row id, tenant, field name) without storing extra data.
 
+### AES-CBC + HMAC
+
+Namespace: `AleCGN.Security.Cryptography.Encryption.Algorithms.Aes`
+
+Classes: `AesCbc128`, `AesCbc192`, `AesCbc256` (key sizes 16/24/32 bytes), implementing `IAesCbc128/192/256 : IAesCbcBase` — the exact same API shape as AES-GCM, including associated data. CBC alone does not detect modified content, so the library only offers it authenticated, in the encrypt-then-MAC composition of RFC 7518 (section 5.2):
+
+| Class | Composition | Tag |
+|---|---|---|
+| `AesCbc128` | AES-128-CBC + HMAC-SHA256 | 16 bytes |
+| `AesCbc192` | AES-192-CBC + HMAC-SHA384 | 24 bytes |
+| `AesCbc256` | AES-256-CBC + HMAC-SHA512 | 32 bytes |
+
+```csharp
+using IAesCbc256 aes = new AesCbc256(encoder, key);
+
+string encrypted = aes.EncryptText("sensitive data", context);
+string decrypted = aes.DecryptText(encrypted, context);
+```
+
+- You provide a single key with the usual size; the independent MAC and encryption keys are derived from it with HKDF.
+- PKCS#7 padding. The tag is verified (fixed time) **before** decrypting, so padding errors are never revealed (no padding oracle).
+- Safe to share between threads, unlike the AES-GCM classes.
+
+**When to prefer it over AES-GCM:** only when CBC is a requirement (policies, hardware or environments without GCM). AES-GCM is faster and has smaller payloads.
+
 ### ChaCha20-Poly1305
 
 Namespace: `AleCGN.Security.Cryptography.Encryption.Algorithms.ChaCha20`
@@ -454,6 +553,17 @@ string decrypted = chacha.DecryptText(encrypted, "context"u8.ToArray());
 ```
 
 **When to prefer it over AES-GCM:** environments without AES hardware acceleration (older ARM/mobile/embedded), constant-time software guarantees, or protocol interop (TLS 1.3, WireGuard, age).
+
+### XChaCha20-Poly1305
+
+`XChaCha20Poly1305` (draft-irtf-cfrg-xchacha, compatible with libsodium), implementing `IXChaCha20Poly1305` — same API and key size (256 bits) of ChaCha20-Poly1305, with a 192-bit nonce.
+
+```csharp
+using var xchacha = new XChaCha20Poly1305(encoder, key256);
+string encrypted = xchacha.EncryptText("secret", "context"u8.ToArray());
+```
+
+**When to prefer it:** when the same key encrypts a huge number of messages. Random nonces of 12 bytes limit AES-GCM and ChaCha20-Poly1305 to about 2³² messages per key; with 24 bytes, there is no practical limit.
 
 ---
 
@@ -496,7 +606,7 @@ Decryption reads the KDF parameters from the payload itself, so **payloads creat
 
 Namespace: `AleCGN.Security.Cryptography.Encryption.Files`
 
-Streaming, chunked encryption on top of any `IAesGcmBase` — files of any size with constant memory. Each chunk is an independent AES-GCM payload whose AAD binds the file id, the chunk index and a final-chunk flag, so **reordering, truncating, duplicating or dropping chunks makes decryption fail**.
+Streaming, chunked encryption on top of any `IAesGcmBase`, `IAesCbcBase`, `IChaCha20Poly1305` or `IXChaCha20Poly1305` — files of any size with constant memory. Each chunk is an independent AEAD payload whose AAD binds the file id, the chunk index and a final-chunk flag, so **reordering, truncating, duplicating or dropping chunks makes decryption fail**.
 
 ```csharp
 public interface IFileEncryption
@@ -516,6 +626,7 @@ using AleCGN.Security.Cryptography.Encryption.Files;
 using IAesGcm256 aes = new AesGcm256(new Base64Encoder(), key);
 IFileEncryption files = new FileEncryption(aes);              // default chunk: 1 MB
 // or: new FileEncryption(aes, chunkSizeInKB: 4096)
+// or: new FileEncryption(chaCha20Poly1305) / new FileEncryption(aesCbc)
 
 await files.EncryptFileAsync(@"D:\backups\db.bak", @"D:\backups\db.bak.enc",
     progress: new Progress<int>(p => Console.Write($"\r{p}%")),
@@ -525,6 +636,35 @@ await files.DecryptFileAsync(@"D:\backups\db.bak.enc", @"D:\backups\db.bak.resto
 ```
 
 Details: decryption reads the chunk size from the file header (an instance configured differently still decrypts any file); a chunk flagged "last" must actually be the last (and must exist) or decryption fails; empty input files are rejected. See the exact byte layout in the [format reference](#payload-format-reference).
+
+To encrypt files with a **password**, use `PasswordBasedFileEncryption` (PBKDF2 + chunked AES-256-GCM), which has the same methods with an additional `password` parameter:
+
+```csharp
+IPasswordBasedFileEncryption files = new PasswordBasedFileEncryption();   // = Pbkdf2Configuration.Default, 1 MB chunks
+// or: new PasswordBasedFileEncryption(new Pbkdf2Configuration(...), chunkSizeInKB: 4096)
+
+await files.EncryptFileAsync(@"D:\backups\db.bak", @"D:\backups\db.bak.enc", password, progress, cts.Token);
+await files.DecryptFileAsync(@"D:\backups\db.bak.enc", @"D:\backups\db.bak.restored", password);
+```
+
+The KDF parameters and salt are stored in the file header and authenticated by every chunk, so files encrypted with older configurations keep decrypting and tampering with the parameters is detected. This format is different from the single payload produced by `PasswordBasedEncryption.EncryptData`: decrypt each one with the class that created it.
+
+To encrypt files with **RSA**, **ML-KEM**, **X-Wing** or **Windows DPAPI**, which cannot process large contents by themselves, use `EnvelopeFileEncryption` (hybrid encryption). Each file is encrypted in AES-256-GCM chunks with its own random key, and only that key is encrypted by the algorithm you provide:
+
+```csharp
+// Anyone with the public key can encrypt; only the owner of the private key can decrypt
+IFileEncryption sender = new EnvelopeFileEncryption(new RsaOaepEncryption(encoder, publicKeyPem: publicPem));
+await sender.EncryptFileAsync(@"D:\backups\db.bak", @"D:\backups\db.bak.enc");
+
+IFileEncryption receiver = new EnvelopeFileEncryption(new RsaOaepEncryption(encoder, privateKeyPem: privatePem));
+await receiver.DecryptFileAsync(@"D:\backups\db.bak.enc", @"D:\backups\db.bak.restored");
+
+// Post-quantum: see "ML-KEM and X-Wing"
+IFileEncryption hybrid = new EnvelopeFileEncryption(new KemEncryption(encoder, new XWing(encoder, publicKeyPem: xWingPublicPem)));
+
+// Windows DPAPI
+IFileEncryption dpapiFiles = new EnvelopeFileEncryption(new DataProtection(encoder, DataProtectionConfiguration.Default));
+```
 
 **Use cases:** encrypted backups, large export files, media at rest — anywhere loading the whole file in memory is not an option.
 
@@ -567,17 +707,25 @@ Namespace: `AleCGN.Security.Cryptography` (helpers live alongside `SymmetricKeyH
 // RSA — RsaKeySizes.KeySize2048Bits (default) | KeySize3072Bits | KeySize4096Bits
 AsymmetricKeyPair rsaPair = new RsaKeyPairHelper().GenerateKeyPair(RsaKeySizes.KeySize2048Bits);
 
-// ECDSA — EcdsaCurves.NistP256 (default) | NistP384 | NistP521
+// ECDSA and ECDH — EcdsaCurves.NistP256 (default) | NistP384 | NistP521 | Secp256k1
 AsymmetricKeyPair ecPair = new EcdsaKeyPairHelper().GenerateKeyPair(EcdsaCurves.NistP256);
 
 // RSA key generation is expensive (hundreds of ms to seconds for 4096-bit) — prefer async:
 AsymmetricKeyPair pair = await new RsaKeyPairHelper().GenerateKeyPairAsync(RsaKeySizes.KeySize4096Bits, ct);
 
+// Same shape for all the others:
+AsymmetricKeyPair edPair     = new Ed25519KeyPairHelper().GenerateKeyPair();                                // signatures
+AsymmetricKeyPair x25519Pair = new X25519KeyPairHelper().GenerateKeyPair();                                 // key agreement
+AsymmetricKeyPair mlKemPair  = new MlKemKeyPairHelper().GenerateKeyPair(MlKemParameterSets.MlKem768);       // 512 | 768 (default) | 1024
+AsymmetricKeyPair xWingPair  = new XWingKeyPairHelper().GenerateKeyPair();                                  // hybrid X25519 + ML-KEM-768
+AsymmetricKeyPair mlDsaPair  = new MlDsaKeyPairHelper().GenerateKeyPair(MlDsaParameterSets.MlDsa65);        // 44 | 65 (default) | 87
+AsymmetricKeyPair slhDsaPair = new SlhDsaKeyPairHelper().GenerateKeyPair(SlhDsaParameterSets.Sha2_128s);    // 12 parameter sets
+
 rsaPair.PublicKeyPem;    // "-----BEGIN PUBLIC KEY----- ..."
 rsaPair.PrivateKeyPem;   // "-----BEGIN RSA PRIVATE KEY----- ..." — store securely!
 ```
 
-PEM parsing is lenient about what you pass: a private-key PEM also satisfies a `publicKeyPem` parameter (the public half is extracted). Invalid PEM throws a descriptive `ArgumentException`.
+PEM parsing is lenient about what you pass: a private-key PEM also satisfies a `publicKeyPem` parameter (the public half is extracted). Invalid PEM, keys of another algorithm and elliptic curve keys with explicit parameters (instead of a named curve) throw a descriptive `ArgumentException`. The PEM files are interoperable with OpenSSL (3.5+ for the post-quantum algorithms, except X-Wing).
 
 ### RSA-OAEP encryption
 
@@ -604,13 +752,22 @@ RSA encrypts **small payloads only**. Maximum plaintext with OAEP-SHA256:
 | 3072-bit | 318 bytes     |
 | 4096-bit | 446 bytes     |
 
-**Standard pattern (hybrid encryption):** generate a random AES-256 key, encrypt the data with [AES-GCM](#aes-gcm), encrypt the AES key with RSA-OAEP, ship both.
+**Standard pattern (hybrid encryption):** generate a random AES-256 key, encrypt the data with [AES-GCM](#aes-gcm), encrypt the AES key with RSA-OAEP, ship both. For files, [`EnvelopeFileEncryption`](#file-encryption) does all of this.
 
-### Digital signatures (RSA-PSS and ECDSA)
+### Digital signatures
 
 Namespace: `AleCGN.Security.Cryptography.Signatures`
 
-`RsaPssSigner` and `EcdsaSigner` share `DigitalSignerBase` / `IDigitalSigner`:
+| Class | Algorithm | Signature size | Use when |
+|---|---|---|---|
+| `Ed25519Signer` | Ed25519 (RFC 8032) | 64 bytes | Default choice for new systems |
+| `EcdsaSigner` | ECDSA: P-256, P-384, P-521, secp256k1 | ~70 to 139 bytes | Interop, standards that require NIST curves, Bitcoin/Ethereum curve |
+| `RsaPssSigner` | RSA-PSS | 256 to 512 bytes | RSA is required |
+| `RsaPkcs1Signer` | RSA PKCS#1 v1.5 | 256 to 512 bytes | Interop only (e.g. JWT `RS256`, older systems) |
+| `MlDsaSigner` | **ML-DSA** (FIPS 204) | 2,420 to 4,627 bytes | Post-quantum signatures: [see below](#ml-dsa-and-slh-dsa-signatures) |
+| `SlhDsaSigner` | **SLH-DSA** (FIPS 205) | 7,856 to 49,856 bytes | Conservative post-quantum signatures: [see below](#ml-dsa-and-slh-dsa-signatures) |
+
+All of them share `DigitalSignerBase` / `IDigitalSigner`:
 
 ```csharp
 public interface IDigitalSigner
@@ -619,11 +776,17 @@ public interface IDigitalSigner
     string SignText(string text);
     bool VerifySignature(byte[] data, byte[] signature);           // requires public key
     bool VerifyTextSignature(string text, string encodedSignature);
+    byte[] SignFile(string filePath, int bufferSizeInKB = 64);
+    bool VerifyFileSignature(string filePath, byte[] signature, int bufferSizeInKB = 64);
 
     Task<byte[]> SignDataAsync(byte[] data, CancellationToken cancellationToken = default);
     Task<string> SignTextAsync(string text, CancellationToken cancellationToken = default);
     Task<bool> VerifySignatureAsync(byte[] data, byte[] signature, CancellationToken cancellationToken = default);
     Task<bool> VerifyTextSignatureAsync(string text, string encodedSignature, CancellationToken cancellationToken = default);
+    Task<byte[]> SignFileAsync(string filePath, int bufferSizeInKB = 64,
+        IProgress<int> progress = null, CancellationToken cancellationToken = default);
+    Task<bool> VerifyFileSignatureAsync(string filePath, byte[] signature, int bufferSizeInKB = 64,
+        IProgress<int> progress = null, CancellationToken cancellationToken = default);
 }
 ```
 
@@ -640,12 +803,124 @@ bool authentic = verifier.VerifyTextSignature(documentJson, signature);
 
 // ECDSA is identical (smaller keys/signatures, faster):
 var ecdsa = new EcdsaSigner(new Base64Encoder(), ecPair.PrivateKeyPem, ecPair.PublicKeyPem,
-    hashAlgorithmKind: HashAlgorithmKind.SHA256);  // SHA1/256/384/512
+    hashAlgorithmKind: HashAlgorithmKind.SHA256);  // SHA-1, SHA-2 or SHA-3
+
+// Ed25519, ML-DSA and SLH-DSA have no hash algorithm to choose:
+var ed25519 = new Ed25519Signer(new Base64Encoder(), edPair.PrivateKeyPem, edPair.PublicKeyPem);
+
+// Files of any size, read in blocks (constant memory):
+byte[] fileSignature = await signer.SignFileAsync(@"C:\releases\setup.exe");
+bool untouched = await verifier.VerifyFileSignatureAsync(@"C:\releases\setup.exe", fileSignature);
 ```
+
+Signatures created by `SignFile` are also accepted by `VerifySignature`, and the ones created by `SignData` by `VerifyFileSignature`, for the same content. Ed25519 and SLH-DSA require the whole content in memory, so `SignFile` uses their standard pre-hash variants (Ed25519ph and HashSLH-DSA), identified in the signature; the only case in which a file is loaded into memory is the verification of a signature that `SignData` created with one of these two algorithms.
 
 Malformed signatures return `false` from `Verify*` (they never throw); missing keys throw `CryptographicException`. RSA-PSS signatures are randomized (two signatures of the same data differ — both verify).
 
 **Use cases:** signing documents/licenses/manifests, verifying update packages, service-to-service authenticity where the verifier must not hold a secret (unlike HMAC).
+
+### Key agreement (X25519 and ECDH)
+
+Namespace: `AleCGN.Security.Cryptography.KeyAgreement`
+
+Two parties obtain the same key, each one with its own private key and the public key of the other:
+
+```csharp
+using AleCGN.Security.Cryptography.KeyAgreement;
+
+IKeyAgreement alice = new X25519KeyAgreement(encoder, alicePair.PrivateKeyPem);
+IKeyAgreement bob   = new X25519KeyAgreement(encoder, bobPair.PrivateKeyPem);
+
+byte[] aliceKey = alice.DeriveKey(bobPair.PublicKeyPem, derivedKeySize: 32, salt: null, info: "chat"u8.ToArray());
+byte[] bobKey   = bob.DeriveKey(alicePair.PublicKeyPem, derivedKeySize: 32, salt: null, info: "chat"u8.ToArray());   // same key
+
+// ECDH, with keys generated by EcdsaKeyPairHelper (both parties on the same curve):
+IKeyAgreement ecdh = new EcdhKeyAgreement(encoder, ecPair.PrivateKeyPem);
+```
+
+- `DeriveKey`/`DeriveTextKey` apply HKDF (SHA-256 by default, selectable in the constructor) to the shared secret: the result is ready to be used as a key. `ComputeSharedSecret` returns the raw secret, only for interop.
+- The agreement does **not authenticate** the parties: obtain the public keys from a trusted source or sign them.
+- Not resistant to quantum computers: for that, use [X-Wing or ML-KEM](#ml-kem-and-x-wing-encryption-and-key-encapsulation).
+
+---
+
+## Post-quantum cryptography
+
+A large enough quantum computer would break RSA, ECDSA, Ed25519, ECDH and X25519. Such a machine does not exist yet, but encrypted data can be **collected today and decrypted later**, so data that must remain secret for many years should already be protected. Signatures only need to be replaced before these computers exist. Symmetric algorithms and hashes are not significantly affected: prefer 256-bit keys.
+
+| Need | Algorithm | Standard | Classes |
+|---|---|---|---|
+| Encryption / sharing keys | ML-KEM-512, 768 and 1024 | FIPS 203 | `MlKem`, `KemEncryption` |
+| Encryption / sharing keys (hybrid) | X-Wing: X25519 + ML-KEM-768 | [IETF draft](https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/) | `XWing`, `KemEncryption` |
+| Signatures | ML-DSA-44, 65 and 87 | FIPS 204 | `MlDsaSigner` |
+| Signatures (hash-based) | SLH-DSA, 12 parameter sets | FIPS 205 | `SlhDsaSigner` |
+
+They work on every supported framework and operating system, without native dependencies.
+
+### ML-KEM and X-Wing (encryption and key encapsulation)
+
+Namespaces: `AleCGN.Security.Cryptography.KeyEncapsulation` and `AleCGN.Security.Cryptography.Encryption.Algorithms.Kem`
+
+**Which one?** X-Wing is the recommended choice: it combines ML-KEM-768 with X25519, so the content remains safe even if a flaw is found in one of them. Use ML-KEM alone when a standard requires it. X-Wing is still an IETF draft (its construction has been stable), so avoid it if you need a final standard.
+
+To **encrypt** texts and data with a public key, use `KemEncryption`, which implements the same `IEncryptionOperations` of the other algorithms. There is no size limit as in RSA:
+
+```csharp
+using AleCGN.Security.Cryptography.Encryption.Algorithms.Kem;
+using AleCGN.Security.Cryptography.KeyEncapsulation;
+
+AsymmetricKeyPair pair = new XWingKeyPairHelper().GenerateKeyPair();
+
+// Sender: public key only
+IKemEncryption sender = new KemEncryption(encoder, new XWing(encoder, publicKeyPem: pair.PublicKeyPem));
+string encrypted = sender.EncryptText("secret");                 // "$x-wing-aes256-gcm$v=1$..."
+
+// Receiver: private key
+IKemEncryption receiver = new KemEncryption(encoder, new XWing(encoder, privateKeyPem: pair.PrivateKeyPem));
+string decrypted = receiver.DecryptText(encrypted);
+
+// ML-KEM: the parameter set comes from the key
+var mlKem = new KemEncryption(encoder, new MlKem(encoder, publicKeyPem: mlKemPair.PublicKeyPem));
+
+// Files of any size
+await new EnvelopeFileEncryption(sender).EncryptFileAsync("backup.zip", "backup.zip.enc");
+```
+
+To only **share a secret** (e.g. in your own protocol), use the KEMs directly:
+
+```csharp
+IKeyEncapsulation senderKem = new MlKem(encoder, publicKeyPem: pair.PublicKeyPem);
+byte[] encapsulatedKey = senderKem.Encapsulate(out byte[] sharedSecret);     // send encapsulatedKey, keep sharedSecret
+
+IKeyEncapsulation receiverKem = new MlKem(encoder, privateKeyPem: pair.PrivateKeyPem);
+byte[] sameSecret = receiverKem.Decapsulate(encapsulatedKey);
+
+KeyEncapsulationResult result = await senderKem.EncapsulateAsync(ct);         // .EncapsulatedKey + .SharedSecret
+```
+
+`Decapsulate` does not fail with a modified key or with the wrong private key: by design of these algorithms, it returns an unrelated secret. `KemEncryption` detects both cases. As in RSA encryption, anyone with the public key can encrypt, so the content says nothing about who sent it; add a signature if you need that.
+
+| | Public key | Private key (PEM content) | Encapsulated key |
+|---|---|---|---|
+| ML-KEM-512 | 800 bytes | seed and expanded key | 768 bytes |
+| ML-KEM-768 | 1,184 bytes | seed and expanded key | 1,088 bytes |
+| ML-KEM-1024 | 1,568 bytes | seed and expanded key | 1,568 bytes |
+| X-Wing | 1,216 bytes | 32-byte seed | 1,120 bytes |
+
+### ML-DSA and SLH-DSA (signatures)
+
+Same API of the other [digital signatures](#digital-signatures); the parameter set comes from the key:
+
+```csharp
+AsymmetricKeyPair pair = new MlDsaKeyPairHelper().GenerateKeyPair(MlDsaParameterSets.MlDsa65);
+
+IDigitalSigner signer = new MlDsaSigner(encoder, privateKeyPem: pair.PrivateKeyPem);
+string signature = signer.SignText("contract");                  // "$ml-dsa-65$v=1$..."
+
+bool valid = new MlDsaSigner(encoder, publicKeyPem: pair.PublicKeyPem).VerifyTextSignature("contract", signature);
+```
+
+**Which one?** ML-DSA is the general-purpose choice: fast, with signatures of 2 to 5 KB. SLH-DSA depends only on the security of hash functions, a more conservative assumption, at the cost of signatures of 8 to 50 KB and slow signing: seconds in the `s` variants (smaller signatures), much less in the `f` variants. It suits signatures that are created rarely and must last for a long time, such as firmware and root certificates.
 
 ---
 
@@ -683,14 +958,20 @@ services.AddAleCGNCryptography(options =>
 {
     options.Encoder = EncoderKind.Base64;            // Base64 | Base64Url | Base32 | Hexadecimal
     options.AesGcm256Key = key;                      // register IAesGcm256 already keyed
+    options.AesCbc256Key = key;                      // register IAesCbc256 already keyed
+    options.XChaCha20Poly1305Key = key;              // same for ChaCha20Poly1305Key
     options.HmacKey = hmacKey;                       // register IHMAC* already keyed
     options.Pbkdf2Configuration  = Pbkdf2Configuration.Default;
     options.Argon2idConfiguration = Argon2idConfiguration.Default;
-    options.UsePbkdf2ForPasswordHashing = false;     // IPasswordHasher: Argon2id (default) or PBKDF2
-    options.RsaPublicKeyPem = pubPem;                // keys for IRsaOaepEncryption / IRsaPssSigner
+    options.ScryptConfiguration = ScryptConfiguration.Default;
+    options.BcryptConfiguration = BcryptConfiguration.Default;
+    options.PasswordHashing = PasswordHashingKind.Argon2id;   // Argon2id (default) | Pbkdf2 | Scrypt | Bcrypt
+    options.RsaPublicKeyPem = pubPem;                // keys for IRsaOaepEncryption / IRsaPssSigner / IRsaPkcs1Signer
     options.RsaPrivateKeyPem = privPem;
     options.EcdsaPublicKeyPem = ecPubPem;            // keys for IEcdsaSigner
     options.EcdsaPrivateKeyPem = ecPrivPem;
+    // Same pattern: Ed25519*, MlDsa*, SlhDsa*, MlKem* and XWing* (public and private keys),
+    // X25519PrivateKeyPem and EcdhPrivateKeyPem
     options.DataProtectionConfiguration = DataProtectionConfiguration.Default; // opt-in, Windows-only
     options.FileEncryptionChunkSizeInKB = 1024;
 });
@@ -699,13 +980,15 @@ services.AddAleCGNCryptography(options =>
 | Service                                                                 | Notes                                                                                             |
 | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `IEncoder`                                                            | Per`options.Encoder`; injected into every other service                                         |
-| `IMD5`, `ISHA1`, `ISHA256`, `ISHA384`, `ISHA512`              | Always registered                                                                                 |
-| `IHMACMD5` ... `IHMACSHA512`                                        | Keyed when`HmacKey` is set, keyless otherwise                                                   |
-| `IAesGcm128/192/256`, `IChaCha20Poly1305`                           | Keyed when the corresponding key option is set, keyless otherwise (`SetOrUpdateKey` before use) |
-| `IPbkdf2`, `IArgon2id`, `IHkdf`, `IPasswordHasher`              | Use the configured`Pbkdf2Configuration`/`Argon2idConfiguration`                               |
-| `IPasswordBasedEncryption`, `IFileEncryption`                       | `IFileEncryption` uses the registered `IAesGcm256`                                            |
-| `ISymmetricKeyHelper`, `IRsaKeyPairHelper`, `IEcdsaKeyPairHelper` | Always registered                                                                                 |
-| `IRsaOaepEncryption`, `IRsaPssSigner`, `IEcdsaSigner`             | Registered with the configured PEM keys (may be keyless)                                          |
+| `IFileEncoder`                                                        | Same encoder, for files                                                                           |
+| `IMD5`, `ISHA1`, `ISHA256` ... `ISHA3_512`, `IBLAKE2b`, `IBLAKE3`     | Always registered                                                                                 |
+| `IHMACMD5` ... `IHMACSHA512`, `IHMACSHA3_256/384/512`                 | Keyed when`HmacKey` is set, keyless otherwise                                                   |
+| `IAesGcm128/192/256`, `IAesCbc128/192/256`, `IChaCha20Poly1305`, `IXChaCha20Poly1305` | Keyed when the corresponding key option is set, keyless otherwise (`SetOrUpdateKey` before use) |
+| `IPbkdf2`, `IArgon2id`, `IScrypt`, `IHkdf`, `IPasswordHasher`         | Use the corresponding configurations; the password hashing algorithm is `options.PasswordHashing` |
+| `IPasswordBasedEncryption`, `IPasswordBasedFileEncryption`           | Use the configured `Pbkdf2Configuration`                                                      |
+| `IFileEncryption`                                                     | Uses the registered `IAesGcm256`                                                              |
+| `ISymmetricKeyHelper` and all `I*KeyPairHelper`                      | Always registered                                                                                 |
+| `IRsaOaepEncryption`, all `I*Signer`, `IMlKem`, `IXWing`, `IX25519KeyAgreement`, `IEcdhKeyAgreement` | Registered with the configured PEM keys (may be keyless)                                          |
 | `IDataProtection`                                                     | Only when`DataProtectionConfiguration` is set (Windows)                                         |
 
 ```csharp
@@ -715,6 +998,63 @@ public class UserService(IPasswordHasher passwordHasher, IAesGcm256 aes)
     public string ProtectSsn(string ssn) => aes.EncryptText(ssn);
 }
 ```
+
+---
+
+## Command-line interface (crypto)
+
+The [src/crypto](https://github.com/alecgn/AleCGN.Security.Cryptography/tree/master/src/crypto) project is a cross-platform CLI (.NET 10) with all the algorithms of the library. To generate a single executable that does not require .NET installed:
+
+```
+dotnet publish src/crypto -c Release -r win-x64        # or linux-x64, osx-arm64, ...
+```
+
+| Command | Algorithms |
+|---|---|
+| `encrypt` / `decrypt` | `aes128-gcm`, `aes192-gcm`, `aes256-gcm`, `aes128-cbc`, `aes192-cbc`, `aes256-cbc`, `chacha20-poly1305`, `xchacha20-poly1305`, `password`, `rsa-oaep`, `ml-kem`, `x-wing`, `dpapi` |
+| `hash` | `md5`, `sha1`, `sha256`, `sha384`, `sha512`, `sha3-256`, `sha3-384`, `sha3-512`, `blake2b`, `blake3` |
+| `hmac` | Same as `hash`, except `blake2b` and `blake3` |
+| `password hash` / `verify` / `needs-rehash` | `argon2id`, `scrypt`, `bcrypt`, `pbkdf2` |
+| `kdf` | `pbkdf2`, `argon2id`, `scrypt`, `hkdf` |
+| `sign` / `verify` | `ed25519`, `ecdsa`, `rsa-pss`, `rsa-pkcs1`, `ml-dsa`, `slh-dsa` |
+| `agree` | `x25519`, `ecdh` |
+| `kem encapsulate` / `decapsulate` | `ml-kem`, `x-wing` |
+| `keygen` | `symmetric`, `rsa`, `ecdsa` (also for ECDH), `ed25519`, `x25519`, `ml-kem`, `x-wing`, `ml-dsa`, `slh-dsa` |
+| `encode` / `decode` | `base64`, `base64url`, `base32`, `hex` |
+| `random` | |
+
+```
+# Hash of a file, and verification
+crypto hash -a sha256 -t file -i setup.exe
+crypto hash -a sha256 -t file -i setup.exe --verify <expected>
+
+# Symmetric encryption of a file (creates backup.zip.enc)
+crypto keygen symmetric -o key.txt
+crypto encrypt aes256-gcm --key-file key.txt -t file -i backup.zip
+crypto decrypt aes256-gcm --key-file key.txt -t file -i backup.zip.enc -o restored.zip
+
+# With a password, which is prompted without being displayed
+crypto encrypt password -t file -i backup.zip
+
+# Post-quantum encryption with a public key
+crypto keygen x-wing --public-key pub.pem --private-key priv.pem
+crypto encrypt x-wing --public-key pub.pem -t file -i backup.zip
+crypto decrypt x-wing --private-key priv.pem -t file -i backup.zip.enc -o restored.zip
+
+# Post-quantum signature of a file (creates setup.exe.sig)
+crypto keygen ml-dsa --public-key sign-pub.pem --private-key sign-priv.pem
+crypto sign -a ml-dsa --private-key sign-priv.pem -t file -i setup.exe
+crypto verify -a ml-dsa --public-key sign-pub.pem -t file -i setup.exe
+
+# Shared key between two parties
+crypto agree -a x25519 --private-key my-priv.pem --public-key their-pub.pem --info "chat"
+```
+
+- `-t string` (the default) processes the text of `-i`, or of the standard input; `-t file` processes a file of any size, in blocks. `crypto <command> --help` lists all the options.
+- Results go to the standard output, or to the file defined by `-o`. Existing files are only overwritten with `--force`, and an output file is only created if the operation succeeds.
+- Prefer `--key-file`, `--password-file` or the password prompt: command-line arguments are visible in the shell history and in the process list.
+- Payloads, password hashes and signatures contain `$`: put them between single quotes in PowerShell and Unix shells.
+- Exit codes: `0` = success, `1` = error, `2` = the verification failed (no match, invalid signature or hash that needs to be regenerated).
 
 ---
 
@@ -733,12 +1073,19 @@ $<algorithm>$v=1$[<parameters>$]<field1>$<field2>$...
 | Algorithm | Format |
 |---|---|
 | AES-GCM | `$aes128-gcm\|aes192-gcm\|aes256-gcm$v=1$<nonce>$<tag>$<ciphertext>` |
+| AES-CBC + HMAC | `$aes128-cbc-hmac-sha256\|aes192-cbc-hmac-sha384\|aes256-cbc-hmac-sha512$v=1$<iv>$<tag>$<ciphertext>` |
 | ChaCha20-Poly1305 | `$chacha20-poly1305$v=1$<nonce>$<tag>$<ciphertext>` |
+| XChaCha20-Poly1305 | `$xchacha20-poly1305$v=1$<nonce>$<tag>$<ciphertext>` |
 | Password-based encryption | `$pbe-aes256-gcm$v=1$pbkdf2-<sha1\|sha256\|sha384\|sha512>,i=<iterations>$<salt>$<nonce>$<tag>$<ciphertext>` |
 | RSA-OAEP | `$rsa-oaep-<digest>$v=1$<ciphertext>` |
+| KEM encryption | `$ml-kem-512\|ml-kem-768\|ml-kem-1024\|x-wing` + `-aes256-gcm$v=1$<encapsulated-key>$<nonce>$<tag>$<ciphertext>` |
 | Windows DPAPI | `$dpapi$v=1$<protected-blob>` |
 | RSA-PSS signature | `$rsa-pss-<digest>$v=1$<signature>` |
 | ECDSA signature | `$ecdsa-<digest>$v=1$<signature>` |
+| RSA PKCS#1 v1.5 signature | `$rsa-pkcs1-<digest>$v=1$<signature>` |
+| Ed25519 signature | `$ed25519\|ed25519ph$v=1$<signature>` |
+| ML-DSA signature | `$ml-dsa-44\|ml-dsa-65\|ml-dsa-87$v=1$<signature>` |
+| SLH-DSA signature | `$slh-dsa-<parameter set>[-with-<pre-hash>]$v=1$<signature>` |
 
 ### Binary envelope (all `*Data` APIs and `SignData`)
 
@@ -759,10 +1106,23 @@ The same information in tagged binary form. All multi-byte integers are **little
 | 7 | dpapi | protected blob |
 | 8 | rsa-pss | digest(1), signature |
 | 9 | ecdsa | digest(1), signature |
+| 10 / 11 / 12 | aes128-cbc-hmac-sha256 / aes192-cbc-hmac-sha384 / aes256-cbc-hmac-sha512 | iv(16), tag(16 / 24 / 32), ciphertext |
+| 13 | xchacha20-poly1305 | nonce(24), tag(16), ciphertext |
+| 14 | rsa-pkcs1 | digest(1), signature |
+| 15 | ed25519 | mode(1): 0 = pure, 1 = pre-hash; signature |
+| 16 | ml-dsa | parameter set(1): 44, 65 or 87; signature |
+| 17 | slh-dsa | parameter set(1): value of `SlhDsaParameterSets`, plus 0x80 for pre-hash; signature |
+| 18 | KEM + aes256-gcm | KEM name (UTF-8), encapsulated key, nonce(12), tag(16), ciphertext |
+
+The `digest` field is the numeric value of `HashAlgorithmKind`.
 
 Parsing validates magic, version, algorithm id, field count and every field length (including trailing bytes); any mismatch throws a descriptive `ArgumentException` — a payload from the wrong algorithm/key size is rejected by format, never by garbled output. String and binary payloads carry identical fields, so either form can be reconstructed from the other.
 
 **Password-based encryption AAD:** the canonical byte sequence `version(1) ‖ algorithm(1) ‖ prf(1) ‖ iterations(4 LE) ‖ salt` is bound as associated data — identical for payloads produced via the string and binary APIs; modifying any KDF parameter invalidates the tag.
+
+**AES-CBC + HMAC keys and tag:** with `n` = key size, `HKDF(key, no salt, info = algorithm name, 2n bytes)` yields `macKey(n) ‖ encryptionKey(n)`, using the same hash of the HMAC. The tag is the first `n` bytes of `HMAC(macKey, associatedData ‖ iv ‖ ciphertext ‖ associatedDataBits(8, big-endian))`.
+
+**KEM encryption key and AAD:** the AES-256-GCM key is `HKDF-SHA256(sharedSecret, no salt, info = algorithm name, 32 bytes)`, where the algorithm name is the one of the string envelope (e.g. `x-wing-aes256-gcm`). The associated data is `algorithm name ‖ encapsulated key`.
 
 ### Encrypted file (chunked)
 
@@ -776,10 +1136,34 @@ chunk:   +-------------+-------------------------------------+
 AAD per chunk: fileId(8) ‖ chunkIndex(4 LE) ‖ isLastChunk(1)
 ```
 
+### Password-encrypted file
+
+```
+header:  +-----------+--------+--------+-----------------+----------------+----------+
+         | "ACPE"(4) | ver(1) | prf(1) | iterations(4)   | saltLength(4)  | salt     |     ver = 1
+         +-----------+--------+--------+-----------------+----------------+----------+
+content: encrypted file (chunked), as above, with aes256-gcm envelopes
+
+AAD per chunk: fileId(8) ‖ chunkIndex(4 LE) ‖ isLastChunk(1) ‖ header
+```
+
+### Envelope-encrypted file (RSA, ML-KEM, X-Wing, DPAPI)
+
+```
+header:  +-----------+--------+---------------------+---------------------------------------------+
+         | "ACKE"(4) | ver(1) | protectedKeyLen(4)  | protectedKey (binary envelope, see above)   |     ver = 1
+         +-----------+--------+---------------------+---------------------------------------------+
+content: encrypted file (chunked), as above, with aes256-gcm envelopes
+
+AAD per chunk: fileId(8) ‖ chunkIndex(4 LE) ‖ isLastChunk(1) ‖ header
+```
+
 ### Password hash (PHC string)
 
 ```
 $argon2id$v=19$m=<KB>,t=<iters>,p=<lanes>$<salt-b64-unpadded>$<hash-b64-unpadded>
+$scrypt$ln=<log2 of N>,r=<block size>,p=<parallelism>$<salt-b64-unpadded>$<hash-b64-unpadded>
+$2b$<cost>$<salt and hash, in the bcrypt encoding>
 $pbkdf2-<sha1|sha256|sha384|sha512>$i=<iterations>$<salt-b64-unpadded>$<hash-b64-unpadded>
 ```
 
@@ -796,12 +1180,15 @@ Hash digests, HMAC values, derived keys and generated keys are **single opaque f
 | Encoders                                               | ✅                     | Stateless                                                                  |
 | Hash classes (`SHA256`, ...)                         | ✅                     | Algorithm instance created per operation                                   |
 | HMAC classes                                           | ✅ for compute/verify  | `SetOrUpdateKey`/`Dispose` must not race with operations               |
-| `Pbkdf2`, `Argon2id`, `Hkdf`, `PasswordHasher` | ✅                     | Stateless per operation                                                    |
+| `Pbkdf2`, `Argon2id`, `Scrypt`, `Hkdf`, `PasswordHasher` | ✅                     | Stateless per operation                                                    |
 | AES-GCM classes                                        | ❌                     | Shared cipher state — use one instance per thread or synchronize          |
-| `ChaCha20Poly1305`                                   | ✅ for encrypt/decrypt | Cipher created per operation; key updates must not race                    |
+| AES-CBC classes                                        | ✅ for encrypt/decrypt | Cipher created per operation; key updates must not race                    |
+| `ChaCha20Poly1305`, `XChaCha20Poly1305`              | ✅ for encrypt/decrypt | Cipher created per operation; key updates must not race                    |
 | `PasswordBasedEncryption`                            | ✅                     | Creates its AES instance per operation                                     |
-| `FileEncryption`                                     | ❌                     | Inherits the AES-GCM instance's constraints                                |
-| Key pair helpers, signers,`RsaOaepEncryption`        | ✅                     | Signer/engine created per operation; keys are immutable after construction |
+| `PasswordBasedFileEncryption`                        | ✅                     | Creates its AES instance per operation                                     |
+| `EnvelopeFileEncryption`                             | ✅                     | Creates its AES instance per operation; RSA and DPAPI are thread-safe      |
+| `FileEncryption`                                     | ❌                     | Inherits the constraints of the cipher instance                            |
+| Key pair helpers, signers, KEMs, key agreements, `KemEncryption`, `RsaOaepEncryption` | ✅                     | Signer/engine created per operation; keys are immutable after construction |
 
 ---
 
@@ -820,12 +1207,70 @@ Hash digests, HMAC values, derived keys and generated keys are **single opaque f
 
 ---
 
+## Standards and conformance
+
+### Specifications
+
+"FIPS-approved" indicates whether NIST approves the **algorithm** for use by the US federal government, with the conditions of the last column.
+
+| Algorithm | Specification | FIPS-approved | Conditions and notes |
+|---|---|---|---|
+| SHA-256, SHA-384, SHA-512 | FIPS 180-4 | ✅ | |
+| SHA3-256, SHA3-384, SHA3-512 | FIPS 202 | ✅ | |
+| SHA-1 | FIPS 180-4 | ⚠️ | Being retired by NIST; not allowed to generate signatures |
+| MD5 | RFC 1321 | ❌ | Interop only |
+| BLAKE2b, BLAKE3 | RFC 7693, BLAKE3 specification | ❌ | |
+| HMAC (SHA-1, SHA-2, SHA-3) | FIPS 198-1, RFC 2104 | ✅ | Keys of at least 112 bits; not with MD5 |
+| AES-GCM | FIPS 197, SP 800-38D | ✅ | Random 96-bit nonces: at most 2³² encryptions per key |
+| AES-CBC + HMAC | FIPS 197, SP 800-38A, FIPS 198-1; composition of RFC 7518 | ⚠️ | The components are approved. The separation of the key with HKDF is specific to this library |
+| ChaCha20-Poly1305 | RFC 8439 | ❌ | |
+| XChaCha20-Poly1305 | draft-irtf-cfrg-xchacha | ❌ | |
+| PBKDF2 | SP 800-132, RFC 8018 | ✅ | Salt of at least 16 bytes and 1,000 iterations (the defaults exceed both) |
+| HKDF | RFC 5869, SP 800-56C Rev. 2 | ✅ | Approved to derive keys from the secret of a key establishment, such as ECDH |
+| Argon2id, scrypt | RFC 9106, RFC 7914 | ❌ | |
+| bcrypt | OpenBSD format (`$2b$`) | ❌ | |
+| RSA-OAEP | RFC 8017, SP 800-56B Rev. 2 | ✅ | Transport of keys, with RSA keys of at least 2048 bits |
+| RSA-PSS, RSA PKCS#1 v1.5 (signatures) | FIPS 186-5, RFC 8017 | ✅ | RSA keys of at least 2048 bits; SHA-2 or SHA-3 |
+| ECDSA P-256, P-384, P-521 | FIPS 186-5 | ✅ | SHA-2 or SHA-3 |
+| ECDSA and ECDH secp256k1 | SEC 2 | ❌ | |
+| Ed25519, Ed25519ph | FIPS 186-5, RFC 8032 | ✅ | |
+| ECDH P-256, P-384, P-521 | SP 800-56A Rev. 3 | ✅ | |
+| X25519 | RFC 7748 | ❌ | |
+| ML-KEM | FIPS 203 | ✅ | |
+| ML-DSA | FIPS 204 | ✅ | |
+| SLH-DSA, HashSLH-DSA | FIPS 205 | ✅ | |
+| X-Wing | draft-connolly-cfrg-xwing-kem | ❌ | Combines ML-KEM-768 (approved) and X25519 |
+| Base64, Base64Url, Base32, hexadecimal | RFC 4648 | n/a | Decoding is lenient with white space in Base64 and in files, and with missing Base32 padding |
+| PEM keys | RFC 7468, 5958, 5480 and 8410 | n/a | Elliptic curves must be named: explicit parameters are rejected |
+
+Random numbers (keys, nonces, salts and signatures) always come from the generator of the operating system.
+
+### How it is verified
+
+- **Third-party vectors**, executed through the public API on .NET 8, .NET 10 and .NET Framework 4.8: AES-GCM, AES-CBC + HMAC, ChaCha20-Poly1305, XChaCha20-Poly1305, HMAC, HKDF, PBKDF2, RSA-OAEP, RSA-PSS, RSA PKCS#1 v1.5, ECDSA, Ed25519, ECDH, X25519, ML-KEM, ML-DSA and SLH-DSA (all 12 parameter sets). The repository has a selection of 5,826 vectors; the script to run the complete set of 21,424 [is included](https://github.com/alecgn/AleCGN.Security.Cryptography/tree/master/tests/AleCGN.Security.Cryptography.Tests/Standards).
+- **Examples of the specifications** for the remaining ones: SHA-2, SHA-3, Argon2id, scrypt, X-Wing, BLAKE3 and the encoders.
+- **Keys and signatures generated by OpenSSL**: Ed25519, Ed25519ph, ML-DSA, ML-KEM, RSA and ECDSA.
+
+### FIPS 140-3
+
+**This library is not a FIPS 140-3 validated module.** Implementing approved algorithms correctly is different from having a cryptographic module certified by the CMVP (the NIST validation program), which is what "FIPS compliant" usually means in contracts and regulations. Neither this library nor the edition of BouncyCastle it uses has this certification.
+
+If you have this requirement:
+
+- On .NET 8 and .NET 10, AES-GCM, AES-CBC, SHA-1/SHA-2 (and the corresponding HMAC and HKDF) and PBKDF2 are executed by the cryptography of the operating system (CNG on Windows, OpenSSL on Linux), which may be validated, depending on its version and configuration. All the other algorithms are executed by BouncyCastle, and therefore outside a validated module.
+- To use only approved algorithms, choose the ones marked with ✅. In particular: `PasswordHasher` with `Pbkdf2Configuration` instead of the default Argon2id, and `KemEncryption` with `MlKem` instead of `XWing`.
+- Confirm the applicability with your auditor: this section is informative, not a certification.
+
+---
+
 ## Security notes
 
-- **Choosing an algorithm:** user passwords → `PasswordHasher` (Argon2id). Encrypt with a password → `PasswordBasedEncryption`. Encrypt with a key → `AesGcm256` (or `ChaCha20Poly1305` without AES hardware). Sub-keys from a master key → `Hkdf`. Integrity with a shared secret → `HMACSHA256`. Integrity verifiable by anyone → signatures. Large data with a public key → hybrid (AES-GCM + RSA-OAEP for the AES key).
+- **Choosing an algorithm:** user passwords → `PasswordHasher` (Argon2id). Encrypt with a password → `PasswordBasedEncryption` (files: `PasswordBasedFileEncryption`). Encrypt with a key → `AesGcm256` (or `ChaCha20Poly1305` without AES hardware, `XChaCha20Poly1305` for a huge number of messages). Sub-keys from a master key → `Hkdf`. Integrity with a shared secret → `HMACSHA256`. Integrity verifiable by anyone → `Ed25519Signer` (post-quantum: `MlDsaSigner`). Encrypt with a public key → `KemEncryption` with `XWing` (files: `EnvelopeFileEncryption`). Shared key between two parties → `X25519KeyAgreement`.
 - **Nonces are handled for you** — random 12-byte nonce per AEAD encryption. With random nonces, keep well below ~2³² encryptions per key (NIST SP 800-38D); rotate keys with `SetOrUpdateKey` if you approach that volume.
 - **Key storage is out of scope:** protect keys with DPAPI (Windows), a KMS/HSM, or at minimum OS-level ACLs. The library zeroes its internal key copies on replacement/dispose, but the arrays *you* hold are your responsibility.
-- **MD5/SHA-1/HMAC-MD5** exist for interop and checksums only.
+- **MD5/SHA-1/HMAC-MD5**, **RSA PKCS#1 v1.5** and **bcrypt** exist for interop only.
+- **Deliberately not included**, for being obsolete or insecure: DES/3DES, RC4, Blowfish, AES-ECB, unauthenticated AES-CBC, RSA PKCS#1 v1.5 *encryption* and DSA.
+- **Post-quantum algorithms are recent**: their standards are final (except X-Wing), but the implementations have less history than the classical ones. Where possible, prefer the hybrid option.
 - **AAD is authenticated, not encrypted** — never put secrets in associated data.
 - Verification of hashes, MACs, derived keys and passwords is **always fixed-time** in this library; keep it that way in your own code by using `CryptographyHelper.FixedTimeEquals`.
 
@@ -838,9 +1283,9 @@ dotnet build src/AleCGN.Security.Cryptography/AleCGN.Security.Cryptography.cspro
 dotnet test  tests/AleCGN.Security.Cryptography.Tests/AleCGN.Security.Cryptography.Tests.csproj -c Release
 ```
 
-The test suite (xUnit, 221 tests per framework) validates the implementations against official test vectors — RFC 4231/2202 (HMAC), RFC 5869 (HKDF), RFC 6070 (PBKDF2), RFC 4648 (Base32/Base64Url), FIPS 180-2 (SHA family) — plus roundtrip, tampering, truncation, misuse, async-parity and cancellation checks. It multi-targets `net8.0`, `net10.0` **and** `net48`, so the native code paths are exercised on both modern runtimes and the netstandard2.0/BouncyCastle backend on .NET Framework, on every run (663 test executions in total).
+The test suite (xUnit, 466 tests per framework) validates the implementations against [5,826 vectors of Project Wycheproof and NIST ACVP](#standards-and-conformance) and against the vectors of the specifications — RFC 4231/2202 (HMAC), RFC 5869 (HKDF), RFC 6070 (PBKDF2), RFC 7518 composition (AES-CBC + HMAC), RFC 7914 (scrypt), RFC 8032 (Ed25519), RFC 7748 (X25519), the X-Wing and XChaCha20 drafts, the official BLAKE3 vectors, signatures and keys generated by OpenSSL (Ed25519, ML-DSA, ML-KEM), RFC 4648 (Base32/Base64Url), FIPS 180-2 (SHA family) — plus roundtrip, tampering, truncation, misuse, async-parity and cancellation checks. It multi-targets `net8.0`, `net10.0` **and** `net48`, so the native code paths are exercised on both modern runtimes and the netstandard2.0/BouncyCastle backend on .NET Framework, on every run (1,398 test executions in total).
 
-CI/CD (GitHub Actions, [.github/workflows/ci-cd.yml](.github/workflows/ci-cd.yml)): every push and pull request builds all target frameworks and runs the full test suite on both TFMs; pushes to `main`/`master` that pass additionally pack both NuGet packages and publish them to NuGet.org (requires the `NUGET_API_KEY` repository secret; already-published versions are skipped). The .NET 8 sample remains available as a runnable functional walkthrough.
+CI/CD (GitHub Actions, [.github/workflows/ci-cd.yml](.github/workflows/ci-cd.yml)): every push and pull request builds all target frameworks and the CLI, and runs the full test suite on .NET 8, .NET 10 and .NET Framework 4.8; pushes to `main`/`master` that pass additionally pack both NuGet packages and publish them to NuGet.org (requires the `NUGET_API_KEY` repository secret; already-published versions are skipped). The .NET 8 sample remains available as a runnable functional walkthrough.
 
 ## License
 

@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -167,5 +167,17 @@
   </data>
   <data name="Validation_PrivateKeyNotSet" xml:space="preserve">
     <value>Private key not set; provide a PEM-encoded private key in the constructor to perform this operation.</value>
+  </data>
+  <data name="Validation_AuthenticationTagMismatch" xml:space="preserve">
+    <value>Authentication failed: wrong key or associated data, or the encrypted content was modified.</value>
+  </data>
+  <data name="Validation_BcryptPasswordSize" xml:space="preserve">
+    <value>bcrypt does not support passwords with more than 72 bytes (UTF-8).</value>
+  </data>
+  <data name="Validation_InvalidEncapsulatedKey" xml:space="preserve">
+    <value>The encapsulated key is not valid for this algorithm (wrong size).</value>
+  </data>
+  <data name="Validation_InvalidPemKeyType" xml:space="preserve">
+    <value>Parameter '{0}' is a key of another algorithm.</value>
   </data>
 </root>

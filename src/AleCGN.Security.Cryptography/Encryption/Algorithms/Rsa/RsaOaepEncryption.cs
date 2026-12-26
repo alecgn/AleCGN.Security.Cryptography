@@ -6,6 +6,7 @@ using AleCGN.Security.Cryptography.Resources;
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Encodings;
 using Org.BouncyCastle.Crypto.Engines;
+using Org.BouncyCastle.Crypto.Parameters;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
@@ -56,7 +57,7 @@ namespace AleCGN.Security.Cryptography.Encryption.Algorithms.Rsa
 
             var engine = CreateEngine();
 
-            engine.Init(true, _publicKey);
+            engine.Init(true, new ParametersWithRandom(_publicKey, SystemSecureRandom.Instance));
 
             var ciphertext = engine.ProcessBlock(data, 0, data.Length);
 
@@ -92,7 +93,7 @@ namespace AleCGN.Security.Cryptography.Encryption.Algorithms.Rsa
 
             var engine = CreateEngine();
 
-            engine.Init(false, _privateKey);
+            engine.Init(false, new ParametersWithRandom(_privateKey, SystemSecureRandom.Instance));
 
             return engine.ProcessBlock(encryptedData, fields[1].Offset, fields[1].Length);
         }
@@ -124,8 +125,9 @@ namespace AleCGN.Security.Cryptography.Encryption.Algorithms.Rsa
         public Task<string> DecryptTextAsync(string encryptedText, CancellationToken cancellationToken = default)
             => Task.Run(() => DecryptText(encryptedText), cancellationToken);
 
+        // Blinding protects the private key operations against timing attacks.
         private OaepEncoding CreateEngine()
-            => new OaepEncoding(new RsaEngine(), DigestHelper.CreateDigest(_oaepDigest));
+            => new OaepEncoding(new RsaBlindedEngine(), DigestHelper.CreateInnerDigest(_oaepDigest));
 
         private void CheckInputData(byte[] inputData, string paramName)
         {

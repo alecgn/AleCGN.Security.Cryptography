@@ -235,6 +235,26 @@ namespace AleCGN.Security.Cryptography.Tests
         }
 
         [Fact]
+        public async Task AesCbcAsync_RoundtripWithAndWithoutAad()
+        {
+            using (IAesCbc256 aes = new AesCbc256(_base64Encoder, _keyHelper.GenerateSecureRandom256BitKey()))
+            {
+                var encrypted = await aes.EncryptDataAsync(Utf8("payload"));
+
+                Assert.Equal(Utf8("payload"), await aes.DecryptDataAsync(encrypted));
+
+                var withAad = await aes.EncryptDataAsync(Utf8("payload"), Utf8("user:42"));
+
+                Assert.Equal(Utf8("payload"), await aes.DecryptDataAsync(withAad, Utf8("user:42")));
+                await Assert.ThrowsAnyAsync<Exception>(() => aes.DecryptDataAsync(withAad, Utf8("user:43")));
+
+                var encryptedText = await aes.EncryptTextAsync("text", Utf8("ctx"));
+
+                Assert.Equal("text", await aes.DecryptTextAsync(encryptedText, Utf8("ctx")));
+            }
+        }
+
+        [Fact]
         public async Task ChaCha20Poly1305Async_Roundtrip()
         {
             using (var chacha = new ChaCha20Poly1305(_base64Encoder, _keyHelper.GenerateSecureRandom256BitKey()))

@@ -21,4 +21,8 @@
     <ProjectReference Include="..\..\src\AleCGN.Security.Cryptography.DependencyInjection\AleCGN.Security.Cryptography.DependencyInjection.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Standards\vectors.tsv.gz" />
+  </ItemGroup>
+
 </Project>

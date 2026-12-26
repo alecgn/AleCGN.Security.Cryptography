@@ -40,6 +40,12 @@ namespace AleCGN.Security.Cryptography.Tests.Encoders
         [InlineData("MZXW1===")]   // '1' not in alphabet
         [InlineData("========")]   // padding only
         [InlineData("MZ XW")]      // whitespace inside
+        [InlineData("M")]          // impossible lengths
+        [InlineData("MZX")]
+        [InlineData("MZXW6Y")]
+        [InlineData("MZXW6YTBO")]
+        [InlineData("MY=")]        // incomplete or excessive padding
+        [InlineData("MZXW6YTB========")]
         public void Decode_InvalidString_Throws(string invalid)
             => Assert.Throws<ArgumentException>(() => _encoder.Decode(invalid));
     }

@@ -4,6 +4,7 @@ namespace AleCGN.Security.Cryptography
     {
         NistP256,
         NistP384,
-        NistP521
+        NistP521,
+        Secp256k1
     }
 }

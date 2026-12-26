@@ -19,11 +19,24 @@ namespace AleCGN.Security.Cryptography.Helpers
         internal const byte Dpapi = 7;
         internal const byte RsaPss = 8;
         internal const byte Ecdsa = 9;
+        internal const byte Aes128CbcHmacSha256 = 10;
+        internal const byte Aes192CbcHmacSha384 = 11;
+        internal const byte Aes256CbcHmacSha512 = 12;
+        internal const byte XChaCha20Poly1305 = 13;
+        internal const byte RsaPkcs1 = 14;
+        internal const byte Ed25519 = 15;
+        internal const byte MlDsa = 16;
+        internal const byte SlhDsa = 17;
+        internal const byte KemAes256Gcm = 18;
 
         internal const string Aes128GcmName = "aes128-gcm";
         internal const string Aes192GcmName = "aes192-gcm";
         internal const string Aes256GcmName = "aes256-gcm";
+        internal const string Aes128CbcHmacSha256Name = "aes128-cbc-hmac-sha256";
+        internal const string Aes192CbcHmacSha384Name = "aes192-cbc-hmac-sha384";
+        internal const string Aes256CbcHmacSha512Name = "aes256-cbc-hmac-sha512";
         internal const string ChaCha20Poly1305Name = "chacha20-poly1305";
+        internal const string XChaCha20Poly1305Name = "xchacha20-poly1305";
         internal const string PasswordBasedAes256GcmName = "pbe-aes256-gcm";
         internal const string DpapiName = "dpapi";
     }

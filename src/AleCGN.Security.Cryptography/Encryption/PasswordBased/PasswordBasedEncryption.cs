@@ -22,8 +22,8 @@ namespace AleCGN.Security.Cryptography.Encryption.PasswordBased
     public class PasswordBasedEncryption : IPasswordBasedEncryption
     {
         private const int _fieldCount = 5;        // kdf parameters | salt | nonce | tag | ciphertext
-        private const int _kdfFieldSize = 5;      // prf(1) + iterations(4, little-endian)
-        private const int _derivedKeySize = 32;
+        internal const int KdfFieldSize = 5;      // prf(1) + iterations(4, little-endian)
+        internal const int DerivedKeySize = 32;
         private const string _pbkdf2ParameterPrefix = "pbkdf2-";
         private const string _iterationsParameterPrefix = "i=";
 
@@ -55,7 +55,7 @@ namespace AleCGN.Security.Cryptography.Encryption.PasswordBased
             CheckPassword(password);
 
             var pbkdf2 = new Pbkdf2(_encoder, new Pbkdf2Configuration(
-                _configuration.PseudoRandomFunction, _configuration.Iterations, _configuration.SaltSize, _derivedKeySize));
+                _configuration.PseudoRandomFunction, _configuration.Iterations, _configuration.SaltSize, DerivedKeySize));
             var derivedKey = pbkdf2.DeriveKey(password.ToUTF8Bytes(), out var salt);
 
             try
@@ -187,7 +187,7 @@ namespace AleCGN.Security.Cryptography.Encryption.PasswordBased
             }
 
             var pbkdf2 = new Pbkdf2(_encoder, new Pbkdf2Configuration(
-                pseudoRandomFunction, iterations, Pbkdf2Configuration.MinimumSaltSize, _derivedKeySize));
+                pseudoRandomFunction, iterations, Pbkdf2Configuration.MinimumSaltSize, DerivedKeySize));
             var derivedKey = pbkdf2.DeriveKey(password.ToUTF8Bytes(), salt);
 
             try
@@ -212,20 +212,20 @@ namespace AleCGN.Security.Cryptography.Encryption.PasswordBased
         /// </summary>
         private static byte[] BuildAssociatedData(Pbkdf2PseudoRandomFunction pseudoRandomFunction, int iterations, byte[] salt)
         {
-            var associatedData = new byte[2 + _kdfFieldSize + salt.Length];
+            var associatedData = new byte[2 + KdfFieldSize + salt.Length];
 
             associatedData[0] = PayloadFormat.FormatVersion;
             associatedData[1] = PayloadAlgorithms.PasswordBasedAes256Gcm;
 
             var kdfField = BuildKdfField(pseudoRandomFunction, iterations);
 
-            Array.Copy(kdfField, 0, associatedData, 2, _kdfFieldSize);
-            Array.Copy(salt, 0, associatedData, 2 + _kdfFieldSize, salt.Length);
+            Array.Copy(kdfField, 0, associatedData, 2, KdfFieldSize);
+            Array.Copy(salt, 0, associatedData, 2 + KdfFieldSize, salt.Length);
 
             return associatedData;
         }
 
-        private static byte[] BuildKdfField(Pbkdf2PseudoRandomFunction pseudoRandomFunction, int iterations)
+        internal static byte[] BuildKdfField(Pbkdf2PseudoRandomFunction pseudoRandomFunction, int iterations)
             => new[]
             {
                 (byte)pseudoRandomFunction,
@@ -235,9 +235,9 @@ namespace AleCGN.Security.Cryptography.Encryption.PasswordBased
                 (byte)((iterations >> 24) & 0xFF)
             };
 
-        private static (Pbkdf2PseudoRandomFunction PseudoRandomFunction, int Iterations) ParseKdfField(byte[] kdfField, string paramName)
+        internal static (Pbkdf2PseudoRandomFunction PseudoRandomFunction, int Iterations) ParseKdfField(byte[] kdfField, string paramName)
         {
-            if (kdfField.Length != _kdfFieldSize || !Enum.IsDefined(typeof(Pbkdf2PseudoRandomFunction), (int)kdfField[0]))
+            if (kdfField.Length != KdfFieldSize || !Enum.IsDefined(typeof(Pbkdf2PseudoRandomFunction), (int)kdfField[0]))
             {
                 throw PayloadFormat.CreateInvalidPayloadException(paramName);
             }
@@ -300,7 +300,7 @@ namespace AleCGN.Security.Cryptography.Encryption.PasswordBased
             }
         }
 
-        private static void CheckPassword(string password)
+        internal static void CheckPassword(string password)
         {
             if (string.IsNullOrWhiteSpace(password))
             {

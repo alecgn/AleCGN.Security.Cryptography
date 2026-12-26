@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>crypto</AssemblyName>
+    <RootNamespace>AleCGN.Security.Cryptography.CLI</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <!-- Messages are English-only and must not vary with the machine's culture. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <AssemblyVersion>2.1.0</AssemblyVersion>
+    <FileVersion>2.1.0</FileVersion>
+    <Version>2.1.0</Version>
+    <Authors>AleCGN</Authors>
+    <Product>AleCGN</Product>
+    <Description>Cross-platform command-line interface for the AleCGN.Security.Cryptography library.</Description>
+    <Copyright>AleCGN</Copyright>
+    <RepositoryUrl>https://github.com/alecgn/AleCGN.Security.Cryptography</RepositoryUrl>
+  </PropertyGroup>
+
+  <!-- "dotnet publish -c Release -r <rid>" produces a single self-contained executable.
+       Trimming is deliberately off: BouncyCastle is not trim-safe. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>true</SelfContained>
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.CommandLine" Version="3.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AleCGN.Security.Cryptography\AleCGN.Security.Cryptography.csproj" />
+  </ItemGroup>
+
+</Project>

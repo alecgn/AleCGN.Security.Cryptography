@@ -116,7 +116,7 @@ namespace AleCGN.Security.Cryptography.Helpers
             }
         }
 
-        private static void ReportProgress(long total, long remaining, ref int percentageDone, Action<int> progressCallback)
+        internal static void ReportProgress(long total, long remaining, ref int percentageDone, Action<int> progressCallback)
         {
             if (progressCallback is null)
             {
