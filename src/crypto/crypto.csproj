@@ -22,12 +22,17 @@
     <RepositoryUrl>https://github.com/alecgn/AleCGN.Security.Cryptography</RepositoryUrl>
   </PropertyGroup>
 
-  <!-- "dotnet publish -c Release -r <rid>" produces a single self-contained executable.
-       Trimming is deliberately off: BouncyCastle is not trim-safe. -->
+  <!-- "dotnet publish -c Release -r <rid>" produces a single self-contained executable, without trimming. -->
   <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
     <DebugType>embedded</DebugType>
+  </PropertyGroup>
+
+  <!-- "-p:NativeAot=true" produces a native executable instead. PublishAot cannot be set in the command line, because it
+       would also apply to the library, whose .NET Standard targets do not support it. -->
+  <PropertyGroup Condition="'$(NativeAot)' == 'true'">
+    <PublishAot>true</PublishAot>
   </PropertyGroup>
 
   <ItemGroup>

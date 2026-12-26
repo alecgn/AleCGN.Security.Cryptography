@@ -1003,11 +1003,33 @@ public class UserService(IPasswordHasher passwordHasher, IAesGcm256 aes)
 
 ## Command-line interface (crypto)
 
-The [src/crypto](https://github.com/alecgn/AleCGN.Security.Cryptography/tree/master/src/crypto) project is a cross-platform CLI (.NET 10) with all the algorithms of the library. To generate a single executable that does not require .NET installed:
+The [src/crypto](https://github.com/alecgn/AleCGN.Security.Cryptography/tree/master/src/crypto) project is a cross-platform CLI (.NET 10) with all the algorithms of the library.
 
+### Publishing
+
+There are two ways to generate a single executable that does not require .NET installed:
+
+| | Command | Size (win-x64) | Requirements |
+|---|---|---|---|
+| Self-contained | `dotnet publish src/crypto -c Release -r win-x64` | ~79 MB | .NET 10 SDK |
+| Native AOT | `dotnet publish src/crypto -c Release -r win-x64 -p:NativeAot=true` | ~7 MB | .NET 10 SDK and a native toolchain |
+
+The executable is created in `src/crypto/bin/Release/net10.0/<rid>/publish`; add `-o <folder>` to choose another folder. The `.pdb` and `.xml` files next to it are not needed to run it. For other systems, replace `win-x64` with `linux-x64`, `osx-arm64`, etc.
+
+**Native AOT** compiles the application to machine code, which results in a much smaller file and faster startup. It requires the [prerequisites of the platform](https://learn.microsoft.com/dotnet/core/deploying/native-aot/#prerequisites), and the build must run on the target operating system (e.g. a Linux executable must be built on Linux):
+
+- **Windows:** Visual Studio or its Build Tools, with the *Desktop development with C++* workload
+- **Linux:** `clang` and the zlib development package (`zlib1g-dev` on Ubuntu and Debian)
+- **macOS:** Command Line Tools for Xcode
+
+If the Windows build fails with `'vswhere.exe' is not recognized`, add the Visual Studio Installer folder to the `PATH` of the session and publish again:
+
+```powershell
+$env:Path += ";${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
+dotnet publish src/crypto -c Release -r win-x64 -p:NativeAot=true -o C:\Tools\bin
 ```
-dotnet publish src/crypto -c Release -r win-x64        # or linux-x64, osx-arm64, ...
-```
+
+### Commands
 
 | Command | Algorithms |
 |---|---|
