@@ -63,6 +63,9 @@ jobs:
     needs: build-and-test
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
     runs-on: windows-latest
+    permissions:
+      contents: read
+      id-token: write # Trusted Publishing: proves the identity of this workflow to NuGet.org
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -78,17 +81,28 @@ jobs:
       - name: Pack DI extensions
         run: dotnet pack ${{ env.DI_PROJECT }} -c Release -o artifacts
 
+      # Trusted Publishing: exchanges the identity of this workflow for an API key valid for 1 hour, so there is no
+      # secret to store or renew. The policy is managed in https://www.nuget.org/account/trustedpublishing
+      - name: Log in to NuGet.org
+        id: nuget-login
+        uses: NuGet/login@v1
+        with:
+          user: alecgn
+
       - name: Push packages to NuGet.org
         # --skip-duplicate: pushing an already-published version is not an error,
         # so pushes that don't bump <Version> won't fail the pipeline.
-        #run: dotnet nuget push "artifacts/*.nupkg" --api-key "${{ secrets.NUGET_API_KEY }}" --source ${{ env.NUGET_SOURCE }} --skip-duplicate
         shell: pwsh
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         run: |
-          Get-ChildItem artifacts -Filter *.nupkg | ForEach-Object {
-            dotnet nuget push $_.FullName `
-              --api-key "${{ secrets.NUGET_API_KEY }}" `
+          foreach ($package in Get-ChildItem artifacts -Filter *.nupkg) {
+            dotnet nuget push $package.FullName `
+              --api-key $env:NUGET_API_KEY `
               --source "${{ env.NUGET_SOURCE }}" `
               --skip-duplicate
+
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
       - name: Upload packages as build artifacts
