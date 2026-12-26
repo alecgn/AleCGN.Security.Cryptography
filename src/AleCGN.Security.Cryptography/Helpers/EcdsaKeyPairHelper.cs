@@ -3,27 +3,21 @@ using Org.BouncyCastle.Asn1;
 using Org.BouncyCastle.Asn1.Sec;
 using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Crypto.Parameters;
-using Org.BouncyCastle.Security;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace AleCGN.Security.Cryptography
 {
+    /// <summary>
+    /// Generates elliptic curve key pairs, for ECDSA signatures or ECDH key agreement.
+    /// </summary>
     public class EcdsaKeyPairHelper : IEcdsaKeyPairHelper
     {
         public AsymmetricKeyPair GenerateKeyPair(EcdsaCurves curve = EcdsaCurves.NistP256)
         {
-            var generator = new ECKeyPairGenerator();
-
-            generator.Init(new ECKeyGenerationParameters(GetCurveOid(curve), new SecureRandom()));
-
-            var keyPair = generator.GenerateKeyPair();
-
-            return new AsymmetricKeyPair(
-                PemKeyHelper.WritePem(keyPair.Public),
-                PemKeyHelper.WritePem(keyPair.Private)
-            );
+            return PemKeyHelper.GenerateKeyPair(
+                new ECKeyPairGenerator(), new ECKeyGenerationParameters(GetCurveOid(curve), SystemSecureRandom.Instance));
         }
 
         public Task<AsymmetricKeyPair> GenerateKeyPairAsync(
@@ -41,6 +35,8 @@ namespace AleCGN.Security.Cryptography
                     return SecObjectIdentifiers.SecP384r1;
                 case EcdsaCurves.NistP521:
                     return SecObjectIdentifiers.SecP521r1;
+                case EcdsaCurves.Secp256k1:
+                    return SecObjectIdentifiers.SecP256k1;
                 default:
                     throw new ArgumentOutOfRangeException(nameof(curve));
             }

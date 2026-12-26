@@ -5,14 +5,16 @@ using static AleCGN.Security.Cryptography.Helpers.ExceptionHelper;
 
 namespace AleCGN.Security.Cryptography.Encoders
 {
-    public class HexadecimalEncoder : IEncoder
+    public class HexadecimalEncoder : EncoderBase
     {
         private const int _hexadecimalChunkSize = 2;
         private const string _hexadecimalPrefix = "0x";
         private const int _hexadecimalPrefixLength = 2;
         private const string _hexadecimalChars = "0123456789ABCDEF";
 
-        public string Encode(byte[] data)
+        internal override string InvalidStringMessage => LibraryResources.Validation_InvalidHexadecimalString;
+
+        public override string Encode(byte[] data)
         {
             if (data == null || data.Length == 0)
             {
@@ -32,7 +34,7 @@ namespace AleCGN.Security.Cryptography.Encoders
             return new string(encodedChars);
         }
 
-        public string Encode(string text)
+        public override string Encode(string text)
         {
             if (string.IsNullOrWhiteSpace(text))
             {
@@ -42,7 +44,17 @@ namespace AleCGN.Security.Cryptography.Encoders
             return Encode(text.ToUTF8Bytes());
         }
 
-        public byte[] Decode(string hexadecimalString)
+        internal override byte[] DecodeBlock(string block, bool isFirstBlock, bool isLastBlock)
+        {
+            if (!isFirstBlock && block.StartsWith(_hexadecimalPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                throw CreateInvalidStringException(nameof(block));
+            }
+
+            return base.DecodeBlock(block, isFirstBlock, isLastBlock);
+        }
+
+        public override byte[] Decode(string hexadecimalString)
         {
             if (string.IsNullOrWhiteSpace(hexadecimalString))
             {

@@ -8,7 +8,10 @@ using AleCGN.Security.Cryptography.Encryption.Files;
 using AleCGN.Security.Cryptography.Encryption.PasswordBased;
 using AleCGN.Security.Cryptography.Hash;
 using AleCGN.Security.Cryptography.Hmac;
+using AleCGN.Security.Cryptography.Encryption.Algorithms.Kem;
+using AleCGN.Security.Cryptography.KeyAgreement;
 using AleCGN.Security.Cryptography.KeyDerivation;
+using AleCGN.Security.Cryptography.KeyEncapsulation;
 using AleCGN.Security.Cryptography.Signatures;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -201,6 +204,37 @@ namespace ConsoleApp_Net8
 
             Check("ECDSA sign/verify", ecdsaSigner.VerifyTextSignature("important document", ecdsaSignature));
             Check("ECDSA tampered document rejected", !ecdsaSigner.VerifyTextSignature("tampered document", ecdsaSignature));
+
+            // ---------- AES-CBC + HMAC with associated data ----------
+            using (IAesCbc256 aesCbc256 = new AesCbc256(base64Encoder, keyHelper.GenerateSecureRandom256BitKey()))
+            {
+                var associatedData = "user:42"u8.ToArray();
+                var encryptedWithAad = aesCbc256.EncryptData("payload"u8.ToArray(), associatedData);
+
+                Check("AES-CBC AAD roundtrip", aesCbc256.DecryptData(encryptedWithAad, associatedData).SequenceEqual("payload"u8.ToArray()));
+                Check("AES-CBC wrong AAD rejected", Throws(() => aesCbc256.DecryptData(encryptedWithAad, "user:43"u8.ToArray())));
+            }
+
+            // ---------- Post-quantum cryptography ----------
+            var xWingKeyPair = await new XWingKeyPairHelper().GenerateKeyPairAsync();
+            var kemSender = new KemEncryption(base64Encoder, new XWing(base64Encoder, publicKeyPem: xWingKeyPair.PublicKeyPem));
+            var kemReceiver = new KemEncryption(base64Encoder, new XWing(base64Encoder, privateKeyPem: xWingKeyPair.PrivateKeyPem));
+
+            Check("X-Wing encryption roundtrip", kemReceiver.DecryptText(kemSender.EncryptText("post-quantum secret")) == "post-quantum secret");
+
+            var mlDsaKeyPair = await new MlDsaKeyPairHelper().GenerateKeyPairAsync();
+            var mlDsaSignature = new MlDsaSigner(base64Encoder, privateKeyPem: mlDsaKeyPair.PrivateKeyPem).SignText("important document");
+            var mlDsaVerifier = new MlDsaSigner(base64Encoder, publicKeyPem: mlDsaKeyPair.PublicKeyPem);
+
+            Check("ML-DSA sign/verify", mlDsaVerifier.VerifyTextSignature("important document", mlDsaSignature));
+            Check("ML-DSA tampered document rejected", !mlDsaVerifier.VerifyTextSignature("tampered document", mlDsaSignature));
+
+            // ---------- Key agreement ----------
+            var aliceKeyPair = new X25519KeyPairHelper().GenerateKeyPair();
+            var bobKeyPair = new X25519KeyPairHelper().GenerateKeyPair();
+
+            Check("X25519 key agreement", new X25519KeyAgreement(base64Encoder, aliceKeyPair.PrivateKeyPem).DeriveTextKey(bobKeyPair.PublicKeyPem, 32) ==
+                new X25519KeyAgreement(base64Encoder, bobKeyPair.PrivateKeyPem).DeriveTextKey(aliceKeyPair.PublicKeyPem, 32));
 
             // ---------- Dependency injection ----------
             var services = new ServiceCollection();

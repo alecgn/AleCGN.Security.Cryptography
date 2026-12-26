@@ -6,12 +6,12 @@
     <!-- <GeneratePackageOnBuild>True</GeneratePackageOnBuild> -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
-    <AssemblyVersion>2.0.1</AssemblyVersion>
-    <FileVersion>2.0.1</FileVersion>
-    <Version>2.0.1</Version>
+    <AssemblyVersion>2.1.0</AssemblyVersion>
+    <FileVersion>2.1.0</FileVersion>
+    <Version>2.1.0</Version>
     <Authors>AleCGN</Authors>
     <Product>AleCGN</Product>
-    <Description>Easy-to-use cryptographic library: AES-GCM and ChaCha20-Poly1305 (AEAD), RSA-OAEP, RSA-PSS and ECDSA signatures, hashes and HMAC (MD5/SHA1/SHA2), PBKDF2, Argon2id and HKDF key derivation, self-contained password hashing (PHC format), password-based and chunked file encryption, DPAPI wrapper, Base64/Base64Url/Base32/Hexadecimal encoders. Works with .NET Framework 4.6.1+, .NET (Core) 2.0+, .NET 8 and .NET 10.</Description>
+    <Description>Easy-to-use cryptographic library: AES-GCM, AES-CBC with HMAC, ChaCha20-Poly1305 and XChaCha20-Poly1305 (AEAD), RSA-OAEP, RSA, ECDSA and Ed25519 signatures, X25519 and ECDH key agreement, post-quantum cryptography (ML-KEM, ML-DSA, SLH-DSA and hybrid X-Wing), hashes and HMAC (SHA-2, SHA-3, BLAKE2b, BLAKE3), PBKDF2, Argon2id, scrypt and HKDF key derivation, self-contained password hashing (including bcrypt), password-based and chunked file encryption, DPAPI wrapper, Base64/Base64Url/Base32/Hexadecimal encoders. Works with .NET Framework 4.6.1+, .NET (Core) 2.0+, .NET 8 and .NET 10.</Description>
     <Copyright>AleCGN</Copyright>
     <PackageProjectUrl>https://github.com/alecgn/AleCGN.Security.Cryptography</PackageProjectUrl>
     <RepositoryUrl>https://github.com/alecgn/AleCGN.Security.Cryptography</RepositoryUrl>
@@ -19,14 +19,24 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
-    <PackageTags>security;cryptography;encryption;decryption;dpapi;data protection;aes;aes gcm;chacha20;poly1305;rsa;ecdsa;signature;hmac;pbkdf2;argon2;hkdf;password hashing;base64;base32;hexadecimal;key generation</PackageTags>
-    <PackageReleaseNotes>- Targets: .NET Standard 2.0/2.1, .NET 8 and .NET 10
-- AEAD: AES-GCM (128/192/256, with associated data) and ChaCha20-Poly1305
-- Asymmetric: RSA-OAEP encryption, RSA-PSS and ECDSA signatures, PEM key pair generation
-- Hash and HMAC: MD5, SHA1, SHA256, SHA384, SHA512 (data/text/file, sync and async)
-- Key derivation: PBKDF2, Argon2id, HKDF
-- Password hashing (PHC self-contained format) and password-based encryption
-- Chunked file encryption with progress and cancellation
+    <PackageTags>security;cryptography;encryption;decryption;dpapi;data protection;aes;aes gcm;aes cbc;chacha20;xchacha20;poly1305;rsa;ecdsa;ed25519;x25519;ecdh;signature;post-quantum;pqc;ml-kem;ml-dsa;slh-dsa;kyber;dilithium;sphincs;sha3;blake2;blake3;hmac;pbkdf2;argon2;scrypt;bcrypt;hkdf;password hashing;base64;base32;hexadecimal;key generation</PackageTags>
+    <PackageReleaseNotes>What's new in 2.1.0:
+- Post-quantum cryptography: ML-KEM, ML-DSA, SLH-DSA and X-Wing
+- New algorithms: AES-CBC + HMAC, XChaCha20-Poly1305, Ed25519, RSA PKCS#1 v1.5 signatures, secp256k1, X25519, ECDH, SHA-3, BLAKE2b, BLAKE3, scrypt and bcrypt
+- Files of any size in every operation: signatures, encoding, and encryption with ChaCha20-Poly1305, passwords, RSA, ML-KEM, X-Wing and DPAPI
+- Conformance tests with the vectors of Project Wycheproof and NIST ACVP
+- Stricter validation: elliptic curve keys with explicit parameters and malformed Base32/Base64Url strings are now rejected
+- IDigitalSigner has new members (only affects custom implementations of the interface)
+
+Features:
+- Targets: .NET Standard 2.0/2.1, .NET 8 and .NET 10
+- AEAD: AES-GCM and AES-CBC + HMAC (128/192/256, with associated data), ChaCha20-Poly1305 and XChaCha20-Poly1305
+- Post-quantum: ML-KEM (FIPS 203), ML-DSA (FIPS 204), SLH-DSA (FIPS 205) and X-Wing (hybrid X25519 + ML-KEM-768)
+- Asymmetric: RSA-OAEP encryption, RSA-PSS, RSA PKCS#1 v1.5, ECDSA and Ed25519 signatures, X25519 and ECDH key agreement, PEM key pair generation
+- Hash and HMAC: SHA-2, SHA-3, BLAKE2b, BLAKE3, MD5 and SHA1 (data/text/file, sync and async)
+- Key derivation: PBKDF2, Argon2id, scrypt, HKDF
+- Password hashing (Argon2id, scrypt, bcrypt and PBKDF2) and password-based encryption
+- File encryption, signatures and encoding in blocks, with progress and cancellation
 - DataProtection (Windows DPAPI wrapper)
 - Encoders: Base64, Base64Url, Base32, Hexadecimal
 - Symmetric key generation helper (cryptographically secure random)</PackageReleaseNotes>

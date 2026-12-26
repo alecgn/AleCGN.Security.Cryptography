@@ -244,7 +244,7 @@ namespace AleCGN.Security.Cryptography.Hash
                 case HashAlgorithmKind.SHA512:
                     return System.Security.Cryptography.SHA512.Create();
                 default:
-                    throw new CryptographicException($"Unsupported hash algorithm: {_hashAlgorithmKind}.");
+                    return new BouncyCastleHashAlgorithm(DigestHelper.CreateDigest(_hashAlgorithmKind));
             }
         }
     }

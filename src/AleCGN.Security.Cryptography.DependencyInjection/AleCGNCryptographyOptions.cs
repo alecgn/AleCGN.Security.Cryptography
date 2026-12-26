@@ -11,6 +11,14 @@ namespace AleCGN.Security.Cryptography.DependencyInjection
         Hexadecimal
     }
 
+    public enum PasswordHashingKind
+    {
+        Argon2id,
+        Pbkdf2,
+        Scrypt,
+        Bcrypt
+    }
+
     public class AleCGNCryptographyOptions
     {
         /// <summary>
@@ -19,7 +27,7 @@ namespace AleCGN.Security.Cryptography.DependencyInjection
         public EncoderKind Encoder { get; set; } = EncoderKind.Base64;
 
         /// <summary>
-        /// PBKDF2 configuration used by IPbkdf2 and IPasswordBasedEncryption. Default: OWASP recommendation.
+        /// PBKDF2 configuration used by IPbkdf2, IPasswordBasedEncryption and IPasswordBasedFileEncryption. Default: OWASP recommendation.
         /// </summary>
         public Pbkdf2Configuration Pbkdf2Configuration { get; set; } = Pbkdf2Configuration.Default;
 
@@ -29,9 +37,28 @@ namespace AleCGN.Security.Cryptography.DependencyInjection
         public Argon2idConfiguration Argon2idConfiguration { get; set; } = Argon2idConfiguration.Default;
 
         /// <summary>
-        /// When true, IPasswordHasher uses PBKDF2 instead of Argon2id.
+        /// scrypt configuration used by IScrypt and IPasswordHasher. Default: OWASP recommendation.
         /// </summary>
-        public bool UsePbkdf2ForPasswordHashing { get; set; }
+        public ScryptConfiguration ScryptConfiguration { get; set; } = ScryptConfiguration.Default;
+
+        /// <summary>
+        /// bcrypt configuration used by IPasswordHasher. Default: cost 12.
+        /// </summary>
+        public BcryptConfiguration BcryptConfiguration { get; set; } = BcryptConfiguration.Default;
+
+        /// <summary>
+        /// Algorithm used by IPasswordHasher. Default: Argon2id.
+        /// </summary>
+        public PasswordHashingKind PasswordHashing { get; set; } = PasswordHashingKind.Argon2id;
+
+        /// <summary>
+        /// Shortcut to select PBKDF2 or Argon2id (the default) in <see cref="PasswordHashing"/>.
+        /// </summary>
+        public bool UsePbkdf2ForPasswordHashing
+        {
+            get => PasswordHashing == PasswordHashingKind.Pbkdf2;
+            set => PasswordHashing = value ? PasswordHashingKind.Pbkdf2 : PasswordHashingKind.Argon2id;
+        }
 
         /// <summary>
         /// Optional keys: when set, the corresponding services are registered already keyed;
@@ -43,7 +70,15 @@ namespace AleCGN.Security.Cryptography.DependencyInjection
 
         public byte[] AesGcm256Key { get; set; }
 
+        public byte[] AesCbc128Key { get; set; }
+
+        public byte[] AesCbc192Key { get; set; }
+
+        public byte[] AesCbc256Key { get; set; }
+
         public byte[] ChaCha20Poly1305Key { get; set; }
+
+        public byte[] XChaCha20Poly1305Key { get; set; }
 
         public byte[] HmacKey { get; set; }
 
@@ -53,7 +88,8 @@ namespace AleCGN.Security.Cryptography.DependencyInjection
         public DataProtectionConfiguration DataProtectionConfiguration { get; set; }
 
         /// <summary>
-        /// Optional PEM keys: when set, IRsaOaepEncryption / IRsaPssSigner / IEcdsaSigner are registered with them.
+        /// Optional PEM keys: when set, the corresponding asymmetric services are registered with them.
+        /// The RSA keys are used by IRsaOaepEncryption, IRsaPssSigner and IRsaPkcs1Signer.
         /// </summary>
         public string RsaPublicKeyPem { get; set; }
 
@@ -63,6 +99,33 @@ namespace AleCGN.Security.Cryptography.DependencyInjection
 
         public string EcdsaPrivateKeyPem { get; set; }
 
+        public string Ed25519PublicKeyPem { get; set; }
+
+        public string Ed25519PrivateKeyPem { get; set; }
+
+        public string MlDsaPublicKeyPem { get; set; }
+
+        public string MlDsaPrivateKeyPem { get; set; }
+
+        public string SlhDsaPublicKeyPem { get; set; }
+
+        public string SlhDsaPrivateKeyPem { get; set; }
+
+        public string MlKemPublicKeyPem { get; set; }
+
+        public string MlKemPrivateKeyPem { get; set; }
+
+        public string XWingPublicKeyPem { get; set; }
+
+        public string XWingPrivateKeyPem { get; set; }
+
+        public string X25519PrivateKeyPem { get; set; }
+
+        public string EcdhPrivateKeyPem { get; set; }
+
+        /// <summary>
+        /// Chunk size used by IFileEncryption and IPasswordBasedFileEncryption to encrypt files. Default: 1 MB.
+        /// </summary>
         public int FileEncryptionChunkSizeInKB { get; set; } = 1024;
     }
 }

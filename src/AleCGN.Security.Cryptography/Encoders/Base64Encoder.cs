@@ -5,11 +5,13 @@ using static AleCGN.Security.Cryptography.Helpers.ExceptionHelper;
 
 namespace AleCGN.Security.Cryptography.Encoders
 {
-    public class Base64Encoder : IEncoder
+    public class Base64Encoder : EncoderBase
     {
         private const int _base64ChunkSize = 4;
 
-        public string Encode(byte[] data)
+        internal override string InvalidStringMessage => LibraryResources.Validation_InvalidBase64String;
+
+        public override string Encode(byte[] data)
         {
             if (data == null || data.Length == 0)
             {
@@ -19,7 +21,7 @@ namespace AleCGN.Security.Cryptography.Encoders
             return Convert.ToBase64String(data);
         }
 
-        public string Encode(string text)
+        public override string Encode(string text)
         {
             if (string.IsNullOrWhiteSpace(text))
             {
@@ -29,7 +31,7 @@ namespace AleCGN.Security.Cryptography.Encoders
             return Encode(text.ToUTF8Bytes());
         }
 
-        public byte[] Decode(string base64String)
+        public override byte[] Decode(string base64String)
         {
             if (string.IsNullOrWhiteSpace(base64String))
             {

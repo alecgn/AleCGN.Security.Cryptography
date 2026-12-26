@@ -9,6 +9,7 @@ on:
 env:
   LIBRARY_PROJECT: src/AleCGN.Security.Cryptography/AleCGN.Security.Cryptography.csproj
   DI_PROJECT: src/AleCGN.Security.Cryptography.DependencyInjection/AleCGN.Security.Cryptography.DependencyInjection.csproj
+  CLI_PROJECT: src/crypto/crypto.csproj
   TESTS_PROJECT: tests/AleCGN.Security.Cryptography.Tests/AleCGN.Security.Cryptography.Tests.csproj
   NUGET_SOURCE: https://api.nuget.org/v3/index.json
 
@@ -35,6 +36,17 @@ jobs:
 
       - name: Build DI extensions (netstandard2.0, net8.0, net10.0)
         run: dotnet build ${{ env.DI_PROJECT }} -c Release
+
+      - name: Build CLI (net10.0)
+        run: dotnet build ${{ env.CLI_PROJECT }} -c Release
+
+      - name: Smoke test CLI
+        shell: pwsh
+        run: |
+          $crypto = "src/crypto/bin/Release/net10.0/crypto.exe"
+          & $crypto --version
+          & $crypto hash -a sha256 -i abc --verify BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD
+          if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Run tests (net8.0 + net10.0 + net48)
         run: dotnet test ${{ env.TESTS_PROJECT }} -c Release --logger "trx;LogFileName=test-results.trx"

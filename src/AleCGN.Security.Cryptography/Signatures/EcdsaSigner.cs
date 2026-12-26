@@ -2,6 +2,7 @@ using AleCGN.Security.Cryptography.Encoders;
 using AleCGN.Security.Cryptography.Hash;
 using AleCGN.Security.Cryptography.Helpers;
 using Org.BouncyCastle.Crypto;
+using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Security;
 using System.Security.Cryptography;
 
@@ -27,6 +28,9 @@ namespace AleCGN.Security.Cryptography.Signatures
             _signerAlgorithm = GetSignerAlgorithm(hashAlgorithmKind);
         }
 
+        internal override bool IsSupportedKey(AsymmetricKeyParameter key)
+            => key is ECKeyParameters;
+
         protected override byte AlgorithmId => PayloadAlgorithms.Ecdsa;
 
         protected override string AlgorithmFamilyName => "ecdsa";
@@ -46,6 +50,12 @@ namespace AleCGN.Security.Cryptography.Signatures
                     return "SHA-384withECDSA";
                 case HashAlgorithmKind.SHA512:
                     return "SHA-512withECDSA";
+                case HashAlgorithmKind.SHA3_256:
+                    return "SHA3-256withECDSA";
+                case HashAlgorithmKind.SHA3_384:
+                    return "SHA3-384withECDSA";
+                case HashAlgorithmKind.SHA3_512:
+                    return "SHA3-512withECDSA";
                 default:
                     throw new CryptographicException($"Unsupported hash algorithm for ECDSA: {hashAlgorithmKind}.");
             }

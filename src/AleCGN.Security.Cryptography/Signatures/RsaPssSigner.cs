@@ -3,6 +3,7 @@ using AleCGN.Security.Cryptography.Hash;
 using AleCGN.Security.Cryptography.Helpers;
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Engines;
+using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Signers;
 
 namespace AleCGN.Security.Cryptography.Signatures
@@ -24,11 +25,14 @@ namespace AleCGN.Security.Cryptography.Signatures
         {
         }
 
+        internal override bool IsSupportedKey(AsymmetricKeyParameter key)
+            => key is RsaKeyParameters;
+
         protected override byte AlgorithmId => PayloadAlgorithms.RsaPss;
 
         protected override string AlgorithmFamilyName => "rsa-pss";
 
         protected override ISigner CreateSigner()
-            => new PssSigner(new RsaEngine(), DigestHelper.CreateDigest(HashAlgorithm));
+            => new PssSigner(new RsaBlindedEngine(), DigestHelper.CreateInnerDigest(HashAlgorithm));
     }
 }
