@@ -58,6 +58,69 @@ jobs:
           name: test-results
           path: tests/**/TestResults/*.trx
 
+  build-native-cli:
+    name: Build native CLI (win-x64)
+    # Also runs on pull requests, so that problems specific to Native AOT appear before the merge.
+    # The Visual C++ toolchain that Native AOT requires is part of the windows-latest image.
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Publish CLI with Native AOT
+        shell: pwsh
+        run: |
+          # Native AOT locates the linker with vswhere.exe, which must be in the PATH.
+          $env:Path += ";${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
+          # The .NET runtime becomes part of the executable, so known high (NU1903) and critical (NU1904) vulnerabilities
+          # in it, or in the other packages, must not be distributed.
+          dotnet publish $env:CLI_PROJECT -c Release -r win-x64 -p:NativeAot=true -o native -warnaserror:NU1903,NU1904
+
+      - name: Smoke test native CLI
+        shell: pwsh
+        run: |
+          $crypto = Resolve-Path native/crypto.exe
+          $folder = New-Item -ItemType Directory -Force smoke-test
+          Set-Location $folder
+
+          function Invoke-Crypto {
+            & $crypto @args
+            if ($LASTEXITCODE -ne 0) { throw "crypto $($args[0]) failed with exit code $LASTEXITCODE" }
+          }
+
+          Invoke-Crypto --version
+          Invoke-Crypto hash -a sha256 -i abc --verify BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD
+
+          # Post-quantum encryption and signature of a file
+          Invoke-Crypto keygen x-wing --public-key kem-pub.pem --private-key kem-priv.pem
+          Invoke-Crypto encrypt x-wing --public-key kem-pub.pem -t file -i $crypto -o encrypted.bin
+          Invoke-Crypto decrypt x-wing --private-key kem-priv.pem -t file -i encrypted.bin -o decrypted.bin
+          if ((Get-FileHash $crypto).Hash -ne (Get-FileHash decrypted.bin).Hash) { throw "The decrypted file is different" }
+
+          Invoke-Crypto keygen ml-dsa --public-key sign-pub.pem --private-key sign-priv.pem
+          Invoke-Crypto sign -a ml-dsa --private-key sign-priv.pem -t file -i $crypto -o signature.bin
+          Invoke-Crypto verify -a ml-dsa --public-key sign-pub.pem -t file -i $crypto -s signature.bin
+
+      - name: Generate checksum
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash native/crypto.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content native/crypto.exe.sha256 "$hash *crypto.exe`n" -NoNewline # LF, as sha256sum expects
+
+      - name: Upload native CLI
+        uses: actions/upload-artifact@v4
+        with:
+          name: crypto-win-x64
+          path: |
+            native/crypto.exe
+            native/crypto.exe.sha256
+          if-no-files-found: error
+
   publish-nuget:
     name: Pack and publish to NuGet.org
     needs: build-and-test
@@ -110,3 +173,60 @@ jobs:
         with:
           name: nuget-packages
           path: artifacts/*.nupkg
+
+  publish-release:
+    name: Publish GitHub release
+    needs: [publish-nuget, build-native-cli]
+    runs-on: windows-latest
+    permissions:
+      contents: write # creates the tag and the release
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Download native CLI
+        uses: actions/download-artifact@v4
+        with:
+          name: crypto-win-x64
+          path: native
+
+      - name: Create release
+        # As in NuGet.org, a published version is never replaced: pushes that don't bump <Version> change nothing.
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = dotnet msbuild $env:CLI_PROJECT -getProperty:Version
+          if ($LASTEXITCODE -ne 0 -or $version -notmatch '^\d+\.\d+\.\d+') { throw "Invalid version: $version" }
+
+          $tag = "v$version"
+          $files = "native/crypto.exe", "native/crypto.exe.sha256"
+          $releases = gh release list --limit 1000 --json tagName --jq '.[].tagName'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          if ($releases -notcontains $tag) {
+            $notes = @(
+              "**crypto.exe** is the command-line interface of the library for Windows x64: a native executable that does not require .NET installed. See the [documentation](https://github.com/$env:GITHUB_REPOSITORY#command-line-interface-crypto)."
+              ""
+              "NuGet packages: [AleCGN.Security.Cryptography](https://www.nuget.org/packages/AleCGN.Security.Cryptography/$version) and [AleCGN.Security.Cryptography.DependencyInjection](https://www.nuget.org/packages/AleCGN.Security.Cryptography.DependencyInjection/$version)"
+            ) -join "`n"
+
+            gh release create $tag @files --target $env:GITHUB_SHA --title $tag --notes $notes --generate-notes
+            exit $LASTEXITCODE
+          }
+
+          $assets = gh release view $tag --json assets --jq '.assets[].name'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          if ($assets -contains "crypto.exe") {
+            Write-Host "::notice::Release $tag already has crypto.exe; nothing to do."
+            exit 0
+          }
+
+          gh release upload $tag @files
+          exit $LASTEXITCODE
